@@ -4,17 +4,17 @@ import { AMBIANCES, creerDecor } from './decors.js';
 import { bruit, chaussee, grain, halo, pixels } from './matieres.js';
 import { missile, objetBonus, portique, voiture } from './modeles.js';
 import { construire } from './pistes.js';
-import { OBJETS, VOITURES } from './sim.js';
+import { OBJETS, voie, VOITURES } from './sim.js';
 
 export const COULEURS = [0xff4a1c, 0x1677ff];
 
 /** Balaye une coupe en travers de la piste. A et B rendent [côté, hauteur] à l'indice i ; v en mètres / vPas. */
-function balayer(p, A, B, vPas = 16) {
+function balayer(p, A, B, vPas = 16, ouvert = false) {
   const pos = [], uv = [], idx = [], n = p.N, tours = Math.max(1, Math.round(p.longueur / vPas));
-  for (let i = 0; i <= n; i++) {
+  for (let i = 0; i <= n - (ouvert ? 1 : 0); i++) {
     const q = p.pts[i % n];
     for (const [k, f] of [A, B].entries()) { const [cote, y] = f(i % n); pos.push(q.x - q.tz * cote, q.y + y, q.z + q.tx * cote); uv.push((cote / p.demi + 1) / 2, (i / n) * tours); }
-    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    if (i < n - (ouvert ? 1 : 0)) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -70,6 +70,14 @@ export function creerRendu(canevas) {
     const f = S({ color: a.flanc, roughness: 0.9, side: T.DoubleSide, bumpMap: bosse, bumpScale: 1.5 });
     for (const k of [0, 1]) { pose(balayer(p, bord(k), bord(k, 0.3, -1.3)), f); pose(balayer(p, bord(k, 0.3, -1.3), bord(k, 2.6, -2.6)), f); }
     pose(balayer(p, bord(0, 2.6, -2.6), bord(1, 2.6, -2.6)), f);
+    // Raccourcis : la même matière, en plus étroit, un cheveu sous la route là où ils se touchent.
+    for (const c of p.raccourcis) {
+      const voieC = { pts: c.pts.map((q) => ({ ...q, y: q.y - 0.05 })), N: c.N, demi: c.demi, longueur: c.long };
+      const bc = (k, dep = 0, y = 0) => (i) => [(k ? 1 : -1) * (c.demi + 0.25 + (bruit(i * 0.6 + c.a, k * 40) - 0.5) * 0.8 - dep), y], o = [16, true];
+      pose(balayer(voieC, bc(0), bc(1), ...o), dessus);
+      for (const k of [0, 1]) { pose(balayer(voieC, bc(k), bc(k, 0.2, -0.8), ...o), f); pose(balayer(voieC, bc(k, 0.2, -0.8), bc(k, 1.5, -1.5), ...o), f); }
+      pose(balayer(voieC, bc(0, 1.5, -1.5), bc(1, 1.5, -1.5), ...o), f);
+    }
     // Ligne de départ en damier et portique.
     const q0 = p.pts[2], cap0 = Math.atan2(q0.tx, q0.tz), depart = new T.Group(); depart.position.set(q0.x, q0.y, q0.z); depart.rotation.y = cap0;
     const damier = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), S({ roughness: 0.7 }), 36), o = new T.Object3D(), l = (d - 0.8) / 6;
@@ -128,9 +136,10 @@ export function creerRendu(canevas) {
       const px = (g.ech = (g.ech ?? 1) + (ech - (g.ech ?? 1)) * Math.min(1, dt * 9)), py = v.plat ? 0.13 : px, sy = g.scale.y + (py - g.scale.y) * Math.min(1, dt * 14);
       g.position.set(v.x, v.y, v.z); g.scale.set(px * (v.plat ? 1.25 : 1), sy, px * (v.plat ? 1.2 : 1));
       g.noircir(v.noir > 0);
-      const s = p.pts[(v.i + 3) % p.N], q = p.pts[v.i], long = cx * q.tz + sx * q.tx, lat = v.vx * cx - v.vz * sx;
+      const vo = voie(p, v), s = vo.pt(3), q = vo.q, long = cx * q.tz + sx * q.tx, lat = v.vx * cx - v.vz * sx;
       g.rotation.set(0, v.cap, 0);
-      if (v.chute) { g.rotateX(v.vire * 0.8); g.rotateZ(v.vire); } else g.rotateX(v.sol ? -Math.atan2(s.y - q.y, 3 * p.pas) * long : 0.1);
+      if (v.chute) { g.rotateX(v.vire * 0.8); g.rotateZ(v.vire); } else if (v.bascule) g.rotateX(-0.75 * Math.min(1, v.bascule * 2)); // le nez en l'air, elle part à la renverse
+      else g.rotateX(v.sol ? -Math.atan2(s.y - q.y, 3 * p.pas) * long : 0.1);
       g.visible = !(v.abri > 0 && Math.floor(horloge * 14) % 2);
       // Caisse qui prend du roulis et du tangage, roues qui tournent et braquent.
       g.caisse.rotation.z += (Math.max(-0.17, Math.min(0.17, lat * 0.02 + (v.dir ?? 0) * -0.05)) - g.caisse.rotation.z) * Math.min(1, dt * 10);
@@ -138,7 +147,7 @@ export function creerRendu(canevas) {
       g.roues.forEach((w, n) => { w.tourne.rotation.z -= vit * dt * 2; if (n < 2) w.rotation.y += ((v.dir ?? 0) * 0.45 - w.rotation.y) * Math.min(1, dt * 14); });
       for (const f of g.flammes) { f.visible = v.turbo > 0; f.scale.set(1, 0.7 + Math.random() * 0.8, 1); }
       const ar = (c, y = 0.35, r2 = 1.6 * px) => [v.x - sx * r2 + cx * c, v.y + y, v.z - cx * r2 - sx * c];
-      if (v.sol && !v.chute && !v.mort && (v.derape > 0.3 || v.toupie)) {
+      if (v.sol && !v.chute && !v.mort && (v.derape > 0.3 || v.toupie || v.bascule)) {
         trace(k, v);
         for (const c of [-0.9, 0.9]) if (Math.random() < dt * 34) jet(...ar(c), { c: a.poussiere, t: 0.75, e0: 0.7, e1: 3.4, op: 0.42, vx: v.vx * 0.12, vz: v.vz * 0.12 });
       } else { traces.der[k] = []; if (v.sol && vit > 24 && Math.random() < dt * 9) jet(...ar(Math.random() - 0.5), { c: a.poussiere, t: 0.5, e0: 0.4, e1: 1.8, op: 0.22 }); }
@@ -168,8 +177,9 @@ export function creerRendu(canevas) {
     // route, celui de derrière en voit davantage.
     const [A, B] = e.v, ecart = Math.min(40, Math.abs(A.d - B.d)), pos = (v) => (v.chute ? p.pts[v.i] : v), a1 = pos(A), b1 = pos(B);
     const tete = A.d >= B.d ? A : B, q = p.pts[(tete.i - Math.round((ecart * 0.5 - 4) / p.pas) + p.N) % p.N], loin = p.pts[(tete.i - Math.round(ecart * 0.3 / p.pas) + 3 + p.N) % p.N];
+    const part = A.r >= 0 || B.r >= 0 ? 0.5 : 0.25; // sur un raccourci, la route n'est plus un bon centre
     const f = neuf ? 1 : 1 - Math.exp(-dt * 6), fd = neuf ? 1 : 1 - Math.exp(-dt * 2.4);
-    foyer.lerp(vise.set((a1.x + b1.x) * 0.25 + q.x * 0.5, q.y, (a1.z + b1.z) * 0.25 + q.z * 0.5), f);
+    foyer.lerp(vise.set((a1.x + b1.x) * part + q.x * (1 - 2 * part), (a1.y + b1.y) * part + q.y * (1 - 2 * part), (a1.z + b1.z) * part + q.z * (1 - 2 * part)), f);
     dir.lerp(new T.Vector2(loin.tx, loin.tz), fd).normalize();
     zoom += (1 + ecart / 150 - zoom) * f; neuf = false; secousse = Math.max(0, secousse - dt * 3);
     const o = cam.aspect < 1 ? 0.95 : 1, sc = () => (Math.random() - 0.5) * secousse;

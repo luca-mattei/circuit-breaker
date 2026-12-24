@@ -1,7 +1,7 @@
 html, body { height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 [hidden] { display: none !important; }
 #toile { position: fixed; inset: 0; width: 100%; height: 100%; }
-.ecran { position: fixed; inset: 0; overflow: auto; touch-action: pan-y; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; background: linear-gradient(180deg, rgb(26 17 44 / .62), rgb(26 17 44 / .93) 34%); padding: max(28px, env(safe-area-inset-top)) max(22px, calc(50vw - 250px)) max(28px, env(safe-area-inset-bottom)); }
+.ecran { position: fixed; inset: 0; overflow: auto; touch-action: pan-y; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; background: linear-gradient(180deg, rgb(26 17 44 / .5), rgb(26 17 44 / .88) 40%); padding: max(28px, env(safe-area-inset-top)) max(22px, calc(50vw - 250px)) max(28px, env(safe-area-inset-bottom)); }
 .ecran > :first-child { margin-top: auto; } .ecran > :last-child { margin-bottom: auto; }
 .ecran button, .ecran input { min-height: 48px; padding: 0 18px; border: 2px solid var(--doux); background: none; border-radius: 0; }
 .ecran button { cursor: pointer; }
@@ -54,7 +54,9 @@ html, body { height: 100%; overflow: hidden; touch-action: none; user-select: no
 .ecran .rail [aria-pressed=true] { outline: 4px solid var(--or); outline-offset: -4px; } .ecran .rail [aria-pressed=true] span { background: var(--or); color: var(--nuit); }
 .fiche { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; font-size: 17px; } .fiche div { display: grid; grid-template-columns: 74px 1fr; align-items: center; }
 .fiche i { height: 8px; background: linear-gradient(90deg, var(--clair) calc(var(--v) * 88% + 12%), rgb(255 243 220 / .2) 0); }
-.actions { display: grid; gap: 10px; position: sticky; bottom: calc(-1 * max(28px, env(safe-area-inset-bottom))); margin-inline: -22px; width: calc(100% + 44px) !important; padding: 14px 22px max(20px, env(safe-area-inset-bottom)); background: #1a112c; z-index: 1; }
+.actions { display: grid; gap: 10px; padding: 14px 22px max(20px, env(safe-area-inset-bottom)); background: #1a112c; }
+#menu { padding: 0 max(0px, calc(50vw - 272px)); gap: 0; overflow: hidden; } #menu:not([hidden]) { display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; } #menu > * { margin: 0; }
+.defile { overflow: auto; touch-action: pan-y; padding: max(28px, env(safe-area-inset-top)) 22px 18px; display: flex; flex-direction: column; gap: 14px; } .defile > * { flex-shrink: 0; width: 100%; }
 .ecran .actions button { width: 100%; } #rejoindre { grid-template-columns: auto 1fr auto; align-items: center; } #rejoindre label { grid-column: auto; } .ecran #rejoindre button { width: auto; }
 #annonce small { display: block; font: 600 26px/1.2 'Barlow Condensed', sans-serif; margin-top: 8px; }
 #klaxon { position: fixed; z-index: 2; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 102px); width: 78px; height: 52px; border: 2px solid rgb(255 243 220 / .55); background: rgb(36 26 56 / .5); font-size: 18px; touch-action: none; } #klaxon.appui { background: var(--or); color: var(--nuit); }

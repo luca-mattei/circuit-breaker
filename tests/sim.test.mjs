@@ -253,7 +253,7 @@ for (const trajet of [2, 5, 9])
       if (s % 3 === 0) aller.push({ a: s + trajet, cmd: c1, tic: s });
       while (retour[0]?.a <= s) { image = retour.shift(); p.recevoir('docks', image.v, image.ph === 'course', image.ack, s, image.m !== manche); manche = image.m; }
       p.amortir(DT);
-      if (!p.v || e.phase !== 'course' || image.ph !== 'course' || image.m !== e.manche || p.v.some((v) => v.chute || v.mort || v.abri)) { bond = 0; continue; }
+      if (!p.v || e.phase !== 'course' || image.ph !== 'course' || image.m !== e.manche || p.v.some((v) => v.chute || v.mort || v.abri) || Math.abs(p.v[0].y - p.v[1].y) > 1.5) { bond = 0; continue; }
       const [a, b] = p.vue();
       max = Math.max(max, imbrique(a, b)); n++;
       if (!e.v[0].chute) erreur += Math.hypot(a.x - e.v[0].x, a.z - e.v[0].z);
@@ -306,4 +306,38 @@ test('la manche dit ce qui l’a coûtée', () => {
   Object.assign(e.v[0], { x: e.v[0].x + 40 });
   for (let s = 0; s < 400 && e.phase === 'course'; s++) pas(e, [rien, robot(e, 1, 1)]);
   assert.equal(e.gagnant, 1); assert.equal(e.cause, 'chute');
+});
+
+for (const { id } of PISTES)
+  test(`${id} : raccourcis praticables et plus courts`, () => {
+    const p = construire(id), pmax = Math.max(...p.pts.map((q, i) => Math.abs(p.pts[(i + 4) % p.N].y - q.y) / (4 * p.pas)));
+    console.log(id, `pente max ${(pmax * 100).toFixed(0)} %, raccourcis :`, p.raccourcis.map((c) => `gain ${c.gain.toFixed(0)} m`).join(', ') || 'aucun');
+    p.raccourcis.forEach((c, k) => {
+      const v = creerVoiture(), q = p.pts[c.a - 20], depart = (c.a - 20) * p.pas;
+      Object.assign(v, { i: c.a - 20, d: depart, x: q.x, z: q.z, y: q.y, cap: Math.atan2(q.tx, q.tz) });
+      let pris = false, s = 0, dmax = 0;
+      for (; s < 60 * 20 && v.i < c.b + 12; s++) {
+        const u = v.r === k ? v.j + 7 : v.i + 7 - c.a, but = v.r < 0 && v.i > c.b - 8 ? p.pts[(v.i + 7) % p.N] : u < 0 ? p.pts[v.i + 7] : u < c.N ? c.pts[u] : p.pts[(c.b + u - c.N + 1) % p.N];
+        const a = Math.atan2(but.x - v.x, but.z - v.z) - v.cap, ec = Math.atan2(Math.sin(a), Math.cos(a)), avant = v.d;
+        avancer(id, v, { dir: Math.max(-1, Math.min(1, ec * 3)), gaz: Math.hypot(v.vx, v.vz) < 17 });
+        pris ||= v.r === k; dmax = Math.max(dmax, Math.abs(v.d - avant));
+        assert.ok(!v.chute, `chute au raccourci ${k}, position ${v.j}/${c.N}`);
+      }
+      assert.ok(pris && v.r === -1 && s < 1200, 'pris puis quitté');
+      assert.ok(dmax < 2 && Math.abs(v.d - v.i * p.pas) < 3, `distance continue ${dmax.toFixed(1)} ${(v.d - v.i * p.pas).toFixed(1)}`);
+    });
+  });
+test('en côte : freiner devant l’autre l’arrête net et le renvoie en bas ; à plat, simple choc', () => {
+  const p = construire('volcan'), monte = (i) => (p.pts[(i + 14) % p.N].y - p.pts[i].y) / 14;
+  let haut = 0; for (let i = 20; i < p.N - 30; i++) if (monte(i) > monte(haut) && !p.raccourcis.some((c) => i > c.a - 20 && i < c.b)) haut = i;
+  const essai = (i) => {
+    const e = scene('volcan', 0);
+    e.v.forEach((v, k) => { const n = i + (k ? 7 : 0), q = p.pts[n]; Object.assign(v, creerVoiture(), { i: n, d: n * p.pas, x: q.x, z: q.z, y: q.y, cap: Math.atan2(q.tx, q.tz), vx: q.tx * (k ? 6 : 28), vz: q.tz * (k ? 6 : 28) }); });
+    let bascule = 0, recul = 0, d0;
+    for (let s = 0; s < 90; s++) { pas(e, [rien, arret]); e.phase = 'course'; if (e.v[0].bascule && !bascule) d0 = e.v[0].d; bascule = Math.max(bascule, e.v[0].bascule); if (d0) recul = Math.max(recul, d0 - e.v[0].d); }
+    return { bascule, recul };
+  };
+  const cote = essai(haut); let plat = 60; while (Math.abs(monte(plat)) > 0.02 || p.pts[plat].y > 1) plat++;
+  assert.ok(cote.bascule > 0.9 && cote.recul > 3, JSON.stringify(cote));
+  assert.equal(essai(plat).bascule, 0);
 });

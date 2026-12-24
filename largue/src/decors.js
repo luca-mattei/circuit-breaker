@@ -15,7 +15,7 @@ const lisse = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)
 
 export function creerDecor(p, a) {
   const g = new T.Group(), h = alea(p.id.length * 977 + 13), animes = [];
-  const proches = p.pts.filter((_, i) => i % 3 === 0);
+  const proches = [...p.pts, ...p.raccourcis.flatMap((c) => c.pts)].filter((_, i) => i % 3 === 0);
   const dist = (x, z) => { let m = 1e9; for (const q of proches) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
   const xs = p.pts.map((q) => q.x), zs = p.pts.map((q) => q.z);
   const B = { x0: Math.min(...xs) - 95, x1: Math.max(...xs) + 95, z0: Math.min(...zs) - 95, z1: Math.max(...zs) + 95 };

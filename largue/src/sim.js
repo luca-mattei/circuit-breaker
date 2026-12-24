@@ -17,6 +17,7 @@ export const DEFAUT = {
 export const R = { ...DEFAUT };
 const FROTTEMENT = 0.35, DEMI_LONG = 1.15, RAYON = 1, INERTIE = 1.9, MASSE_MINI = 0.35;
 const FREIN = 46, GRAVITE = 42;
+const PENTE = 24; // ce que la pente prend en montant et rend en descendant
 const CHUTE = 1.1, MORT = 1.1; // s avant de revenir
 
 /**
@@ -48,12 +49,13 @@ export const BONUS = {
 export const OBJETS = Object.keys(BONUS);
 const EN_POCHE = 3;
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
-const DUREES = ['turbo', 'toupie', 'mini', 'geant', 'tazer', 'rebond', 'vol', 'plat', 'colle', 'noir', 'abri', 'sonne'];
+const DUREES = ['turbo', 'toupie', 'mini', 'geant', 'tazer', 'rebond', 'vol', 'plat', 'colle', 'noir', 'abri', 'sonne', 'bascule'];
 
 export function creerVoiture() {
   return {
     x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, cap: 0, i: 0, d: 0, sol: true, w: 0, vire: 0, derape: 0, tour: 0,
-    chute: 0, mort: 0, turbo: 0, toupie: 0, mini: 0, geant: 0, tazer: 0, rebond: 0, vol: 0, plat: 0, colle: 0, noir: 0, abri: 0, sonne: 0,
+    chute: 0, mort: 0, turbo: 0, toupie: 0, mini: 0, geant: 0, tazer: 0, rebond: 0, vol: 0, plat: 0, colle: 0, noir: 0, abri: 0, sonne: 0, bascule: 0,
+    r: -1, j: 0, de: 0, res: 0, // raccourci suivi, position dessus, distance à son entrée
     poche: [], modele: 0,
   };
 }
@@ -89,10 +91,25 @@ function reperer(p, x, z, i) {
   }
   return mieux;
 }
+/** La voie sous la voiture : la route, ou le raccourci qu'elle suit. `pt(n)` : le point n pas plus loin. */
+export function voie(p, v) {
+  const c = v.r >= 0 ? p.raccourcis[v.r] : null;
+  return c ? { c, q: c.pts[v.j], pt: (n) => (v.j + n < c.N ? c.pts[Math.max(0, v.j + n)] : p.pts[(c.b + v.j + n - c.N + 1) % p.N]) } : { c, q: p.pts[v.i], pt: (n) => p.pts[(v.i + n + p.N) % p.N] };
+}
+/** Pente dans le sens où regarde la voiture : positive en montée. */
+export function pente(p, v) {
+  const { q, pt } = voie(p, v), a = pt(-2), b = pt(2), l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return ((b.y - a.y) / l) * (q.tx * Math.sin(v.cap) + q.tz * Math.cos(v.cap));
+}
+const proche = (l, x, z, de, a) => { let m = de, dm = Infinity; for (let k = Math.max(0, de); k <= Math.min(l.length - 1, a); k++) { const d = (l[k].x - x) ** 2 + (l[k].z - z) ** 2; if (d < dm) [dm, m] = [d, k]; } return m; };
+const travers = (q, x, z) => (x - q.x) * -q.tz + (z - q.z) * q.tx;
+
 const enLAir = (v) => v.vol > 0 || v.rebond > 0;
 const hors = (v) => v.chute > 0 || v.mort > 0;
 
 function revenir(p, v, elan) {
+  // Tombé d'un raccourci : retour à son entrée.
+  if (v.r >= 0) { v.i = p.raccourcis[v.r].a; v.d = v.de; }
   const q = p.pts[v.i], garde = { i: v.i, d: v.d, poche: v.poche, modele: v.modele };
   Object.assign(v, creerVoiture(), garde, { x: q.x, z: q.z, y: q.y, vx: q.tx * elan, vz: q.tz * elan, cap: Math.atan2(q.tx, q.tz), abri: 1.3 });
 }
@@ -123,8 +140,11 @@ export function avancer(pisteId, v, c, actif = true) {
 
   let sx = Math.sin(v.cap), sz = Math.cos(v.cap);
   let av = v.vx * sx + v.vz * sz, lat = v.vx * sz - v.vz * sx;
-  const roule = v.sol || v.vol > 0 || v.rebond > 0;
-  if (v.toupie) {
+  const roule = v.sol || v.vol > 0 || v.rebond > 0, cote0 = pente(p, v);
+  if (v.bascule) {
+    // Bloquée en pleine montée : plus d'adhérence, elle redescend en marche arrière.
+    if (v.sol) { const q = voie(p, v).q, k = -Math.sign(cote0) * 16 * DT; v.vx += Math.sin(v.cap) * k; v.vz += Math.cos(v.cap) * k; void q; }
+  } else if (v.toupie) {
     // Tête-à-queue : l'élan continue tout droit et meurt, l'axe final dépend du tour tiré au sort.
     v.cap += v.tour * DT;
     v.tour *= Math.exp(-0.9 * DT);
@@ -138,6 +158,7 @@ export function avancer(pisteId, v, c, actif = true) {
     else if (!c.gaz && !v.turbo) av -= Math.sign(av) * Math.min(Math.abs(av), (4 + Math.abs(av) * 0.35) * DT); // roue libre
     else if (av < max) av = Math.min(max, av + R.acceleration * m.acceleration * (v.turbo ? 2.6 : 1) * (1.25 - Math.max(av, 0) / max) * DT);
     else av += (max - av) * (v.colle || v.plat ? 5 : 2) * DT;
+    if (v.sol) av -= PENTE * cote0 * DT;
     if (actif) {
       const braquage = R.braquage * m.braquage * borne(av / 11, -1, 1) * (1 - 0.28 * borne(av / 54, 0, 1)) * (v.mini ? 1.15 : 1);
       v.cap += borne(c.dir, -1, 1) * braquage * DT;
@@ -156,17 +177,35 @@ export function avancer(pisteId, v, c, actif = true) {
   v.x += v.vx * DT;
   v.z += v.vz * DT;
 
-  const avant = v.i;
-  v.i = reperer(p, v.x, v.z, v.i);
-  let saut = v.i - avant;
-  if (saut > p.N / 2) saut -= p.N;
-  if (saut < -p.N / 2) saut += p.N;
-  v.d += saut * p.pas;
-  const q = p.pts[v.i], cote = (v.x - q.x) * -q.tz + (v.z - q.z) * q.tx, k = cote > 0 ? 1 : 0, s = k ? 1 : -1;
-  const ex = -q.tz * s, ez = q.tx * s, bord = p.large[k][v.i];
+  // Où est-on ? Sur la route, ou sur un raccourci ; on passe de l'un à l'autre en roulant.
+  // L'écart de distance à une jonction est rendu petit à petit : la jauge ne saute pas.
+  const rend = borne(v.res, -0.4, 0.4); v.res -= rend;
+  if (v.r >= 0) {
+    const c = p.raccourcis[v.r], j = proche(c.pts, v.x, v.z, v.j - 12, v.j + 12);
+    v.j = j; v.i = (c.a + Math.round(c.avance[j] / p.pas)) % p.N; v.d = v.de + c.avance[j] - v.res;
+    if (j >= c.N - 1 || (Math.abs(travers(c.pts[j], v.x, v.z)) > c.demi && (j < c.N * 0.4 || j > c.N * 0.6))) {
+      const i = reperer(p, v.x, v.z, j > c.N / 2 ? c.b : c.a), l = travers(p.pts[i], v.x, v.z);
+      if (j >= c.N - 1 || Math.abs(l) < p.large[l > 0 ? 1 : 0][i] + 0.4) { v.res = v.de + (i - c.a) * p.pas - v.d; v.i = i; v.r = -1; }
+    }
+  } else {
+    const avant = v.i;
+    v.i = reperer(p, v.x, v.z, v.i);
+    let saut = v.i - avant;
+    if (saut > p.N / 2) saut -= p.N;
+    if (saut < -p.N / 2) saut += p.N;
+    v.d += saut * p.pas + rend;
+    const l = travers(p.pts[v.i], v.x, v.z);
+    if (Math.abs(l) > p.demi - 0.6) p.raccourcis.forEach((c, k) => {
+      if (v.r >= 0 || v.i < c.a - 4 || v.i > c.b + 4) return;
+      const j = proche(c.pts, v.x, v.z, 0, c.N - 1);
+      if (Math.abs(travers(c.pts[j], v.x, v.z)) < c.demi && Math.abs(c.pts[j].y - v.y) < 2.5 && Math.abs(l) > p.large[l > 0 ? 1 : 0][v.i] - 0.2) { v.de = v.d + v.res - (v.i - c.a) * p.pas; v.r = k; v.j = j; v.res = v.de + c.avance[j] - v.d; }
+    });
+  }
+  const { c: coupe, q, pt } = voie(p, v), cote = travers(q, v.x, v.z), k = cote > 0 ? 1 : 0, s = k ? 1 : -1;
+  const ex = -q.tz * s, ez = q.tx * s, bord = coupe ? coupe.demi : p.large[k][v.i];
 
   // Mur dans certains virages ; en vol, une limite lointaine évite de quitter le circuit.
-  const lim = p.mur[k][v.i] ? p.demi - 1 : v.vol ? p.demi + 9 : Infinity;
+  const lim = !coupe && p.mur[k][v.i] ? p.demi - 1 : v.vol ? p.demi + 9 : Infinity;
   if (Math.abs(cote) > lim) {
     const dep = Math.abs(cote) - lim, vn = v.vx * ex + v.vz * ez;
     v.x -= ex * dep; v.z -= ez * dep;
@@ -178,24 +217,24 @@ export function avancer(pisteId, v, c, actif = true) {
   } else if (!v.vol && Math.abs(cote) > bord + 0.4 && v.y < q.y + 0.8) {
     // Rien ne signale le bord : passé la limite, c'est le vide.
     v.chute = CHUTE; v.sol = false; v.vy = Math.min(v.vy, 1);
-    v.turbo = v.rebond = v.geant = v.mini = v.tazer = v.toupie = 0;
+    v.turbo = v.rebond = v.geant = v.mini = v.tazer = v.toupie = v.bascule = 0;
     return 'chute';
   }
 
-  const suiv = p.pts[(v.i + 1) % p.N];
-  const h = q.y + (suiv.y - q.y) * borne(((v.x - q.x) * q.tx + (v.z - q.z) * q.tz) / p.pas, -1, 1);
+  const suiv = pt(1), h = q.y + (suiv.y - q.y) * borne((v.x - q.x) * q.tx + (v.z - q.z) * q.tz, -1, 1);
   if (v.vol) { v.sol = false; v.y += (h + 3.6 + Math.sin(v.vol * 5) * 0.35 - v.y) * Math.min(1, 6 * DT); v.vy = 0; return bruit; }
   if (v.rebond && v.sol) { v.sol = false; v.vy = 15; v.y = h + 0.01; return 'boing'; }
   if (v.sol) {
     // Relief : la voiture décolle quand la piste descend plus vite qu'elle ne tombe.
+    // En descente régulière elle colle à la route : il faut une vraie bosse pour décoller.
     const pente = (h - v.y) / DT;
-    if (pente < v.vy - GRAVITE * DT - 1.5) { v.sol = false; v.vy -= GRAVITE * DT; v.y += v.vy * DT; }
+    if (pente < v.vy - GRAVITE * DT - 5) { v.sol = false; v.vy -= GRAVITE * DT; v.y += v.vy * DT; }
     else { v.vy = borne(pente, -30, 14); v.y = h; }
   } else {
     v.vy -= GRAVITE * DT;
     v.y += v.vy * DT;
   }
-  if (!v.sol && v.y <= h) { v.y = h; v.vy = 0; v.sol = true; }
+  if (!v.sol && v.y <= h) { v.y = h; v.vy = borne(cote0 * av, -14, 14); v.sol = true; }
   return bruit;
 }
 
@@ -246,11 +285,26 @@ export function heurter(a, b) {
 }
 
 /** Choc entre les deux voitures, sauf si l'une est géante, en l'air ou détruite. Rend sa force. */
-export const contact = (a, b) => (hors(a) || hors(b) || a.geant || b.geant || enLAir(a) || enLAir(b) ? 0 : heurter(a, b));
+export function contact(a, b, piste) {
+  if (hors(a) || hors(b) || a.geant || b.geant || enLAir(a) || enLAir(b)) return 0;
+  const avant = [a, b].map((v) => ({ vx: v.vx, vz: v.vz, w: v.w })), force = heurter(a, b);
+  if (!piste || force < 3) return force;
+  // Blocage en côte : celle de devant est à l'arrêt ou freine, celle qui tape derrière part à la renverse.
+  const p = construire(piste);
+  for (const [x, y, k] of [[a, b, 1], [b, a, 0]]) {
+    const sx = Math.sin(x.cap), sz = Math.cos(x.cap), dx = y.x - x.x, dz = y.z - x.z, l = Math.hypot(dx, dz) || 1;
+    const lente = avant[k].vx * sx + avant[k].vz * sz, rapide = avant[1 - k].vx * sx + avant[1 - k].vz * sz;
+    if (x.bascule || x.abri || pente(p, x) < 0.1 || (dx * sx + dz * sz) / l < 0.7 || lente > (y.frein ? 24 : 12) || rapide - lente < 4) continue;
+    Object.assign(x, { bascule: 1, vx: -sx * (5 + force * 0.3), vz: -sz * (5 + force * 0.3), vy: 6, sol: false, turbo: 0, w: 0 });
+    Object.assign(y, avant[k]);
+    return 100;
+  }
+  return force;
+}
 /** Les deux voitures seules, chocs compris : la prédiction de l'invité. */
 export function rouler(piste, v, cmd) {
   v.forEach((x, k) => avancer(piste, x, cmd[k]));
-  contact(v[0], v[1]);
+  contact(v[0], v[1], piste);
 }
 
 /** Perte de contrôle : `duree` et axe final au hasard. */
@@ -276,7 +330,7 @@ function utiliser(e, k) {
   if (o === 'mini') v.geant = 0;
   if (o === 'vol') v.rebond = 0;
   if (o === 'rebond') v.vol = 0;
-  if (o === 'huile' || o === 'colle') e.flaques.push({ id: e.suivant++, o, x: v.x - fx * 3.6, z: v.z - fz * 3.6, y: construire(e.piste).pts[v.i].y, age: 0 });
+  if (o === 'huile' || o === 'colle') e.flaques.push({ id: e.suivant++, o, x: v.x - fx * 3.6, z: v.z - fz * 3.6, y: voie(construire(e.piste), v).q.y, age: 0 });
   if (o === 'roquette') e.roquettes.push({ id: e.suivant++, x: v.x + fx * 3, z: v.z + fz * 3, y: v.y, i: v.i, cap: v.cap, de: k, age: 0 });
   e.sons.push(o);
 }
@@ -288,7 +342,9 @@ function semer(e, p) {
   if (e.prochain > 0) return;
   e.prochain = 5 + hasard(e) * 7;
   const tete = e.v[0].d > e.v[1].d ? e.v[0] : e.v[1];
-  const i = (tete.i + Math.round((45 + hasard(e) * 130) / p.pas)) % p.N, q = p.pts[i], c = (hasard(e) * 2 - 1) * (p.demi - 1.6);
+  const i = (tete.i + Math.round((45 + hasard(e) * 130) / p.pas)) % p.N;
+  // Tombé sur la portion d'un raccourci, il est une fois sur deux posé dessus : de quoi tenter.
+  const coupe = p.raccourcis.find((x) => i > x.a && i < x.b && hasard(e) < 0.5), q = coupe ? coupe.pts[Math.floor(coupe.N / 2)] : p.pts[i], c = coupe ? 0 : (hasard(e) * 2 - 1) * (p.demi - 1.6);
   e.bonus.push({ id: e.suivant++, o: OBJETS[Math.floor(hasard(e) * OBJETS.length) % OBJETS.length], x: q.x - q.tz * c, z: q.z + q.tx * c, y: q.y, i, c, age: 0 });
 }
 
@@ -327,8 +383,9 @@ export function pas(e, cmd) {
       // Géante : elle passe dessus et aplatit.
       if (x.geant && !y.geant && !enLAir(y) && dist < 3.4 && hauteur < 3 && !y.plat && !y.abri) { y.plat = 2.2; e.ennui[e.v.indexOf(y)] = ['plat', e.t]; e.sons.push('plat'); }
     }
-    const force = contact(a, b);
-    if (force > 3) e.sons.push(force > 11 ? 'tole' : 'mur');
+    const force = contact(a, b, e.piste);
+    if (force === 100) { const k = a.bascule > b.bascule ? 0 : 1; e.ennui[k] = ['bascule', e.t]; e.sons.push('tole'); }
+    else if (force > 3) e.sons.push(force > 11 ? 'tole' : 'mur');
   }
   semer(e, p);
   e.bonus = e.bonus.filter((n) => {
@@ -384,9 +441,11 @@ export function pas(e, cmd) {
 /** Pilote automatique : vise un point devant, freine selon la courbure qui arrive, va chercher les bonus. */
 export function robot(e, k, niveau = 0.9) {
   const p = construire(e.piste), v = e.v[k], autre = e.v[1 - k], vit = Math.hypot(v.vx, v.vz);
-  const pt = (n) => p.pts[(v.i + Math.round(n / p.pas)) % p.N];
-  const n = 6 + vit * 0.3, q = pt(n), proche = e.bonus?.find((b) => { const m = ((b.i - v.i + p.N) % p.N) * p.pas; return m > 2 && m < 34; });
-  const c = proche && v.poche.length < EN_POCHE ? borne(proche.c, -p.demi + 2.4, p.demi - 2.4) : Math.sin(e.t * 0.5 + k * 2) * p.demi * 0.22;
+  // Un raccourci sur trois est tenté ; sinon on reste sur la route.
+  const ici = voie(p, v), prevu = v.r < 0 && p.raccourcis.find((x, m) => v.i > x.a - 45 && v.i < x.a + 14 && (Math.floor(e.v[k].d / p.longueur) + m + k + e.manche) % 3 === 0);
+  const pt = (n) => { const m = Math.round(n / p.pas); if (!prevu) return ici.pt(m); const u = v.i + m - prevu.a; return u < 0 ? p.pts[(v.i + m) % p.N] : prevu.pts[Math.min(prevu.N - 1, u)]; };
+  const n = 6 + vit * 0.3, q = pt(n), visee = e.bonus?.find((b) => { const m = ((b.i - v.i + p.N) % p.N) * p.pas; return m > 2 && m < 34; });
+  const c = visee && !ici.c && !prevu && v.poche.length < EN_POCHE ? borne(visee.c, -p.demi + 2.4, p.demi - 2.4) : ici.c || prevu ? 0 : Math.sin(e.t * 0.5 + k * 2) * p.demi * 0.22;
   const vise = Math.atan2(q.x - q.tz * c - v.x, q.z + q.tx * c - v.z);
   const ec = Math.atan2(Math.sin(vise - v.cap), Math.cos(vise - v.cap));
   let tient = 99;

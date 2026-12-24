@@ -71,6 +71,7 @@ function montrer(ecran) {
 }
 const CAUSES = {
   chute: ['Tu es tombé dans le vide', "L'autre est tombé dans le vide"], explose: ['Tu as explosé', "L'autre a explosé"], huile: ["Tu as glissé sur l'huile", "L'autre a glissé sur l'huile"],
+  bascule: ['Bloqué en pleine montée', "Tu l'as bloqué en montée"],
   roquette: ['Touché par une roquette', 'Ta roquette a fait mouche'], plat: ['Tu as été aplati', "Tu l'as aplati"], seme: ['Trop lent', "L'autre n'a pas suivi"],
 };
 let annonceVue = '';
@@ -372,7 +373,7 @@ if (params.has('test')) { window.jeu = { pilote: false, mesure: () => rendu.mesu
 choix();
 // ?photo=docks&pas=600 : une seule image, après ce nombre de pas joués par deux pilotes automatiques.
 if (params.has('photo')) {
-  mode = 'solo'; lancer(creerPartie(params.get('photo'), 5, (params.get('voitures') ?? '0,0').split(',').map(Number))); $('touches').hidden = $('coin').hidden = params.has('nu'); if (params.has('nu')) $('hud').hidden = $('klaxon').hidden = true;
+  mode = 'solo'; lancer(creerPartie(params.get('photo'), Number(params.get('graine') ?? 5), (params.get('voitures') ?? '0,0').split(',').map(Number))); $('touches').hidden = $('coin').hidden = params.has('nu'); if (params.has('nu')) $('hud').hidden = $('klaxon').hidden = true;
   const n = Number(params.get('pas') ?? 500);
   // &avec=turbo,huile : bonus en poche puis déclenchés avant la photo ; &sol=1 : tous les bonus posés devant.
   const avec = params.get('avec')?.split(',') ?? [], quand = Number(params.get('quand') ?? 30);
