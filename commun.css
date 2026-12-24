@@ -7,11 +7,20 @@ h1 { font: italic 800 clamp(64px, 19vw, 132px)/.85 'Barlow Condensed', 'Arial Na
 button, input { font: inherit; color: inherit; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--or); outline-offset: 3px; }
-.accueil main { max-width: 760px; margin: 0 auto; padding: 12vh 20px 48px; }
-.chapo { color: var(--doux); font-size: 22px; margin: 18px 0 40px; }
-.jeux { list-style: none; padding: 0; }
-.jeux a { display: grid; gap: 4px; padding: 16px; background: var(--prune); text-decoration: none; color: var(--doux); }
-.jeux strong { font: italic 800 40px/1 'Barlow Condensed', sans-serif; color: var(--clair); margin-top: 10px; }
-.vignette { height: 150px; background: repeating-linear-gradient(105deg, #5a4a42 0 34px, #63534a 34px 68px); position: relative; overflow: hidden; }
-.vignette i { position: absolute; width: 66px; height: 30px; left: 62%; top: 34%; background: var(--rouge); transform: skewX(-18deg); }
-.vignette i + i { left: 12%; top: 58%; background: var(--bleu); }
+.accueil { background: #1a112c; }
+.affiche { position: relative; min-height: 100svh; display: grid; align-items: end; overflow: hidden; }
+.affiche > img { position: absolute; inset: 0; width: 100%; height: 78%; object-fit: cover; object-position: 47% 40%; }
+.affiche::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(26 17 44 / .35), transparent 20% 32%, rgb(26 17 44 / .85) 62%, #1a112c 77%); }
+.marque { position: absolute; z-index: 1; top: max(18px, env(safe-area-inset-top)); left: 22px; font-size: 22px; }
+.titre { position: relative; z-index: 1; width: min(100%, 560px); padding: 0 22px 34px; display: grid; gap: 16px; }
+.titre h1 { font-size: clamp(92px, 29vw, 190px); margin-left: -.03em; padding-bottom: .14em; } .titre p { font-size: 21px; max-width: 34ch; }
+.jouer { display: grid; place-items: center; min-height: 66px; background: var(--or); color: var(--nuit); text-decoration: none; font: italic 800 32px/1 'Barlow Condensed', sans-serif; }
+.jouer:active { transform: translateY(2px); }
+#code { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; } #code label { grid-column: 1 / -1; color: var(--doux); }
+#code input, #code button { min-height: 50px; padding: 0 16px; border: 2px solid var(--doux); background: rgb(26 17 44 / .6); border-radius: 0; min-width: 0; } #code input { text-transform: uppercase; letter-spacing: .25em; font-size: 23px; } #code input::placeholder { color: #a08fb8; }
+.mondes { padding: 26px 0 60px; } .mondes h2 { font: italic 800 34px/1 'Barlow Condensed', sans-serif; padding: 0 22px 16px; }
+.mondes ul { list-style: none; padding: 0 22px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.mondes a { display: block; position: relative; overflow: hidden; } .mondes img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; transition: transform .35s; } .mondes a:hover img { transform: scale(1.04); }
+.mondes span { position: absolute; left: 0; bottom: 0; padding: 5px 14px; background: rgb(26 17 44 / .86); font-size: 22px; }
+@media (min-width: 900px) { .affiche > img { height: 100%; } .titre { padding: 0 0 6vh 5vw; width: 620px; } .marque { left: 5vw; } .affiche::after { background: linear-gradient(90deg, rgb(26 17 44 / .88), rgb(26 17 44 / .25) 55%, transparent), linear-gradient(0deg, #1a112c, transparent 18%); } .mondes h2, .mondes ul { padding-inline: 5vw; } }
+@media (prefers-reduced-motion: reduce) { .mondes img { transition: none; } }

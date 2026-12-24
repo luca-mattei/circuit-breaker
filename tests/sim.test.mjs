@@ -263,3 +263,47 @@ for (const trajet of [2, 5, 9])
     assert.ok(chocs > 15 && n > 1000);
     assert.ok(max < 0.12, `enfoncement ${max}`);
   });
+
+const { VOITURES } = await import('../largue/src/sim.js');
+test('voitures : chacune a son caractère, et le garde après une chute ou une manche', () => {
+  const mesure = (modele) => {
+    const v = { ...creerPartie('docks', 1, [modele, 0]).v[0], vol: 0 };
+    let a30 = 0, max = 0;
+    const e = creerPartie('docks', 1, [modele, 0]); e.v[1].d = 1e6; void v;
+    for (let s = 0; s < 900; s++) { e.t = s * DT; avancer('docks', e.v[0], robot(e, 0, 1.2)); const vit = Math.hypot(e.v[0].vx, e.v[0].vz); if (!a30 && vit > 25) a30 = s * DT; max = Math.max(max, vit); }
+    return { a30, max };
+  };
+  const m = Object.fromEntries(VOITURES.map((x, i) => [x.id, mesure(i)]));
+  assert.ok(m.fleche.max > m.puce.max + 2 && m.puce.a30 < m.fleche.a30, JSON.stringify(m));
+  const e = creerPartie('docks', 1, [2, 5]);
+  e.v[0].chute = DT / 2; e.phase = 'course';
+  pas(e, [rien, rien]);
+  assert.equal(e.v[0].modele, 2);
+  e.phase = 'manche'; e.gagnant = 0; e.t = 3; pas(e, [rien, rien]);
+  assert.deepEqual(e.v.map((v) => v.modele), [2, 5]);
+});
+test('le pick-up pousse plus fort que la puce', () => {
+  const recul = (modele) => { const a = auto({ z: -4.2, vz: 30, modele }), b = auto({ vz: 20 }); heurter(a, b); return b.vz; };
+  assert.ok(recul(5) > recul(2) + 1.5, `${recul(5)} contre ${recul(2)}`);
+});
+test('équilibre : aucune voiture ne domine ni ne coule', () => {
+  const g = VOITURES.map(() => 0), n = VOITURES.map(() => 0);
+  VOITURES.forEach((_, a) => VOITURES.forEach((__, b) => {
+    if (a === b) return;
+    for (const { id } of PISTES) {
+      const e = creerPartie(id, a * 31 + b * 7 + 3, [a, b]);
+      for (let s = 0; s < 60 * 45 && e.phase !== 'fin'; s++) pas(e, [robot(e, 0, 1.02), robot(e, 1, 1.02)]);
+      const d = e.score[0] - e.score[1] || Math.sign(e.v[0].d - e.v[1].d) * 0.5;
+      n[a]++; n[b]++; if (d > 0) g[a]++; else g[b]++;
+    }
+  }));
+  const t = g.map((x, i) => Math.round((100 * x) / n[i]));
+  console.log('duels gagnés', VOITURES.map((v, i) => `${v.nom} ${t[i]} %`).join(', '));
+  assert.ok(Math.min(...t) >= 33 && Math.max(...t) <= 67);
+});
+test('la manche dit ce qui l’a coûtée', () => {
+  const e = scene('docks', 30); e.v[0].d = 0; e.v[1].d = 20;
+  Object.assign(e.v[0], { x: e.v[0].x + 40 });
+  for (let s = 0; s < 400 && e.phase === 'course'; s++) pas(e, [rien, robot(e, 1, 1)]);
+  assert.equal(e.gagnant, 1); assert.equal(e.cause, 'chute');
+});

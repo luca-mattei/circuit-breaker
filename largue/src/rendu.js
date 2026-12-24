@@ -4,7 +4,7 @@ import { AMBIANCES, creerDecor } from './decors.js';
 import { bruit, chaussee, grain, halo, pixels } from './matieres.js';
 import { missile, objetBonus, portique, voiture } from './modeles.js';
 import { construire } from './pistes.js';
-import { OBJETS } from './sim.js';
+import { OBJETS, VOITURES } from './sim.js';
 
 export const COULEURS = [0xff4a1c, 0x1677ff];
 
@@ -48,7 +48,7 @@ export function creerRendu(canevas) {
     }));
   }
 
-  function charger(id) {
+  function charger(id, modeles = [0, 0]) {
     scene?.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { if (!m) continue; m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); });
     soleil?.dispose(); env?.dispose();
     p = construire(id); a = AMBIANCES[id];
@@ -77,7 +77,7 @@ export function creerRendu(canevas) {
     damier.receiveShadow = true; const arche = portique(d, a.banniere); arche.position.z = 9; depart.add(damier, arche); scene.add(depart);
     decor = creerDecor(p, a); scene.add(decor.groupe);
 
-    autos = COULEURS.map((c, k) => { const g = voiture(c, k + 1); scene.add(g); return g; });
+    autos = COULEURS.map((c, k) => { const g = voiture(c, k + 1, modeles[k]); scene.add(g); return g; });
     const tache = new T.Shape(); for (let i = 0; i <= 26; i++) { const t = (i / 26) * Math.PI * 2, e = 1.8 + Math.sin(t * 3) * 0.35 + Math.sin(t * 5 + 1) * 0.25; tache[i ? 'lineTo' : 'moveTo'](Math.cos(t) * e, Math.sin(t) * e); }
     mod = { missile: missile(), huile: new T.ShapeGeometry(tache).rotateX(-Math.PI / 2), noir: new T.MeshPhysicalMaterial({ color: 0x0a0512, roughness: 0.05, metalness: 0.5, clearcoat: 1, iridescence: 1 }), vert: new T.MeshPhysicalMaterial({ color: 0x52d62a, emissive: 0x1c6a08, emissiveIntensity: 0.5, roughness: 0.15, clearcoat: 1 }) };
     bonus = new Map(); flaques = new Map(); missiles = new Map();
@@ -187,7 +187,12 @@ export function creerRendu(canevas) {
     const l = new T.DirectionalLight(0xffffff, 3); l.position.set(3, 6, 4); sc.add(l, new T.HemisphereLight(0xffffff, 0x8888aa, 2.4));
     r.setPixelRatio(1); r.setSize(96, 96, false); r.toneMappingExposure = 1; r.setClearColor(0, 0);
     for (const o of OBJETS) { const m = objetBonus(o); m.rotation.y = 0.5; sc.add(m); r.render(sc, c); im[o] = canevas.toDataURL(); sc.remove(m); }
+    r.setSize(300, 200, false); c.aspect = 1.5; c.fov = 24; c.position.set(6.4, 5, 8.4); c.lookAt(0, 0.75, 0); c.updateProjectionMatrix();
+    sc.environment = env?.texture ?? null; sc.environmentIntensity = 0.7;
+    im.voitures = VOITURES.map((_, i) => { const m = voiture(COULEURS[0], 1, i); m.rotation.y = 0.35; sc.add(m); r.render(sc, c); sc.remove(m); return canevas.toDataURL(); });
     taille(); return im;
   }
-  return { charger, dessiner, leger, vignettes, secouer: (n) => { secousse = Math.max(secousse, n); }, recentrer: () => { neuf = true; }, taille, mesure: () => r.info.render };
+  /** Trois ondes au-dessus de la voiture qui klaxonne. */
+  const klaxon = (k) => { const g = autos?.[k]; if (g) for (let i = 0; i < 3; i++) jet(g.position.x, g.position.y + 2.4, g.position.z, { c: 0xfff27a, t: 0.35 + i * 0.12, e0: 1.5, e1: 6 + i * 3, op: 0.55, v: 0, vy: 0, feu: true }); };
+  return { charger, dessiner, leger, vignettes, klaxon, secouer: (n) => { secousse = Math.max(secousse, n); }, recentrer: () => { neuf = true; }, taille, mesure: () => r.info.render };
 }

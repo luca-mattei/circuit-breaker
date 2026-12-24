@@ -2,7 +2,7 @@ import { construire, PISTES } from './pistes.js';
 import { Prediction } from './prediction.js';
 import { creerRendu } from './rendu.js';
 import { nouveauCode, rejoindre } from './reseau.js';
-import { BONUS, CHAMPS, creerPartie, DEFAUT, DT, ECART, MANCHES, pas, R, robot } from './sim.js';
+import { BONUS, CHAMPS, creerPartie, DEFAUT, DT, ECART, MANCHES, pas, R, robot, VOITURES } from './sim.js';
 import * as son from './son.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,9 +15,9 @@ let phaseVue = '', bipVu = 0;
 
 /* ---------- Commandes ---------- */
 const appuis = new Set();
-let tirs = 0, changes = 0, changesVus = 0;
-const CLAVIER = { ArrowLeft: 'gauche', a: 'gauche', q: 'gauche', ArrowRight: 'droite', d: 'droite', ArrowDown: 'frein', s: 'frein', ' ': 'tir', Enter: 'tir', ArrowUp: 'gaz', w: 'gaz', z: 'gaz', Shift: 'change', e: 'change' };
-const appuyer = (t) => { if (!appuis.has(t)) { if (t === 'tir') tirs++; if (t === 'change') changes++; } appuis.add(t); };
+let tirs = 0, changes = 0, changesVus = 0, klaxons = 0, klaxonsVus = 0;
+const CLAVIER = { ArrowLeft: 'gauche', a: 'gauche', q: 'gauche', ArrowRight: 'droite', d: 'droite', ArrowDown: 'frein', s: 'frein', ' ': 'tir', Enter: 'tir', ArrowUp: 'gaz', w: 'gaz', z: 'gaz', Shift: 'change', e: 'change', h: 'klaxon' };
+const appuyer = (t) => { if (!appuis.has(t)) { if (t === 'tir') tirs++; if (t === 'change') changes++; if (t === 'klaxon') klaxons++; } appuis.add(t); };
 addEventListener('keydown', (e) => {
   const t = CLAVIER[e.key] ?? CLAVIER[e.key.toLowerCase()];
   if (!t || mode === 'menu' || !partie || partie.phase === 'fin') return;
@@ -26,7 +26,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => appuis.delete(CLAVIER[e.key] ?? CLAVIER[e.key.toLowerCase()]));
 addEventListener('blur', () => { appuis.clear(); lacherVolant(); });
-for (const b of $('touches').querySelectorAll('button')) {
+for (const b of [...$('touches').querySelectorAll('button'), $('klaxon')]) {
   const t = b.dataset.t, lacher = () => { appuis.delete(t); b.classList.remove('appui'); };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); appuyer(t); b.classList.add('appui'); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, lacher);
@@ -64,32 +64,69 @@ const commande = () => (window.jeu?.pilote ? { ...robot(partie, moi, 1), tir: fa
 function montrer(ecran) {
   for (const id of ['menu', 'salon', 'fin']) $(id).hidden = id !== ecran;
   const jeu = !ecran;
-  $('hud').hidden = $('touches').hidden = $('quitter').hidden = !jeu;
+  $('hud').hidden = $('touches').hidden = $('quitter').hidden = $('klaxon').hidden = !jeu;
   $('reglages').hidden = !jeu || mode === 'invite'; $('panneau').hidden = true;
   if (!jeu) { annoncer(''); lacherVolant(); }
   son.mettreMusique(jeu);
 }
-function annoncer(texte, petit = false) {
-  if ($('annonce').textContent !== texte) $('annonce').textContent = texte;
+const CAUSES = {
+  chute: ['Tu es tombé dans le vide', "L'autre est tombé dans le vide"], explose: ['Tu as explosé', "L'autre a explosé"], huile: ["Tu as glissé sur l'huile", "L'autre a glissé sur l'huile"],
+  roquette: ['Touché par une roquette', 'Ta roquette a fait mouche'], plat: ['Tu as été aplati', "Tu l'as aplati"], seme: ['Trop lent', "L'autre n'a pas suivi"],
+};
+let annonceVue = '';
+function annoncer(texte, petit = false, detail = '') {
+  if (annonceVue !== texte + detail) {
+    annonceVue = texte + detail;
+    const d = document.createElement('small'); d.textContent = detail;
+    $('annonce').replaceChildren(texte, ...(detail ? [d] : []));
+  }
   $('annonce').classList.toggle('petit', petit);
 }
-function choixPistes(boite) {
-  boite.replaceChildren(...PISTES.map((p) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = p.nom; b.setAttribute('aria-pressed', p.id === piste);
-    b.onclick = () => { piste = p.id; for (const x of [$('pistes'), $('finPistes').querySelector('div')]) choixPistes(x); if (mode === 'menu') vitrine(); };
-    return b;
+const garder = (c, v) => { try { localStorage.setItem(c, v); } catch {} };
+const relire = (c) => { try { return localStorage.getItem(c); } catch { return null; } };
+let modele = Math.max(0, VOITURES.findIndex((v) => v.id === relire('largue-voiture'))), modeleAutre = 0, surprise = false;
+const TRAITS = [['vitesse', 'Vitesse', 0.93, 1.085], ['acceleration', 'Reprise', 0.88, 1.3], ['adherence', 'Accroche', 0.65, 1.4], ['masse', 'Poids', 0.6, 1.55]];
+function carte(image, nom, choisi, clic) {
+  const b = document.createElement('button'), i = new Image(), n = document.createElement('span');
+  b.type = 'button'; b.setAttribute('aria-pressed', choisi); i.src = image; i.alt = ''; n.textContent = nom; b.append(i, n); b.onclick = clic;
+  return b;
+}
+/** Remplit tous les choix de voiture et de piste (menu, invitation, revanche). */
+function choix() {
+  for (const r of document.querySelectorAll('.voitures')) {
+    const x = r.scrollLeft;
+    r.replaceChildren(...VOITURES.map((v, i) => carte(images96.voitures[i], v.nom, i === modele, () => {
+      modele = i; garder('largue-voiture', v.id); choix();
+      if (mode === 'invite' && accueilli) lien.envoyer({ k: 'voiture', id: monId, mo: modele });
+    })));
+    r.scrollLeft = x;
+  }
+  for (const f of document.querySelectorAll('.fiche')) f.replaceChildren(...TRAITS.map(([c, nom, min, max]) => {
+    const l = document.createElement('div'), j = document.createElement('i');
+    j.style.setProperty('--v', (VOITURES[modele][c] - min) / (max - min)); l.append(nom, j); l.setAttribute('aria-label', `${nom} ${Math.round(((VOITURES[modele][c] - min) / (max - min)) * 10)} sur 10`);
+    return l;
   }));
+  for (const r of document.querySelectorAll('.pistes')) {
+    const x = r.scrollLeft;
+    r.replaceChildren(...PISTES.map((p) => carte(`../pistes/${p.id}.webp`, p.nom, !surprise && p.id === piste, () => { surprise = false; piste = p.id; choix(); if (mode === 'menu') vitrine(); })),
+      carte('../pistes/surprise.svg', 'Surprise', surprise, () => { surprise = true; choix(); }));
+    r.scrollLeft = x;
+  }
+}
+/** Piste de la prochaine partie ; « Surprise » en tire une autre que la précédente. */
+function pisteVoulue() {
+  if (surprise) { const l = PISTES.filter((p) => p.id !== piste); piste = l[Math.floor(Math.random() * l.length)].id; }
+  return piste;
 }
 function lancer(p) {
-  partie = p; accumule = 0; phaseVue = ''; appuis.clear(); tirsVus = tirs; changesVus = changes;
-  rendu.charger(p.piste);
+  partie = p; accumule = 0; phaseVue = ''; appuis.clear(); tirsVus = tirs; changesVus = changes; klaxonsVus = klaxons;
+  rendu.charger(p.piste, p.v.map((v) => v.modele));
   montrer(null);
   $('s0').classList.toggle('moi', moi === 0); $('s1').classList.toggle('moi', moi === 1);
 }
 // Derrière le menu, deux pilotes automatiques courent.
 let demo;
-function vitrine() { demo = creerPartie(piste); demo.phase = 'course'; rendu.charger(piste); }
+function vitrine() { demo = creerPartie(piste, undefined, [modele, (modele + 3) % VOITURES.length]); demo.phase = 'course'; rendu.charger(piste, demo.v.map((v) => v.modele)); }
 function menu(message) {
   if (lien) { lien.envoyer({ k: 'adieu', id: mode === 'hote' ? 'hote' : monId }); setTimeout((l) => l.fermer(), 200, lien); }
   lien = null; mode = 'menu'; partie = null; invite = null;
@@ -100,8 +137,9 @@ function menu(message) {
 }
 
 /* ---------- Hôte : fait tourner la partie ---------- */
-let invite = null, cmdInvite = { dir: 0, frein: false }, tirsInvite = 0, changesInvite = 0, tirsVus = 0, ticInvite = 0, ticRecu = 0, sonsAEnvoyer = [], lot = 0;
+let invite = null, cmdInvite = { dir: 0, frein: false }, tirsInvite = 0, changesInvite = 0, klaxonsInvite = 0, tirsVus = 0, ticInvite = 0, ticRecu = 0, sonsAEnvoyer = [], lot = 0;
 function heberger() {
+  $('salonChoix').hidden = true;
   mode = 'hote'; moi = 0; code = nouveauCode(); invite = null;
   $('salonTitre').textContent = "Donne ce code à l'autre joueur";
   $('salonCode').textContent = code; $('partager').hidden = false; $('salonEtat').textContent = "En attente de l'autre joueur…";
@@ -110,29 +148,32 @@ function heberger() {
     if (m.k === 'salut') {
       if (invite && invite !== m.id) return lien.envoyer({ k: 'plein', pour: m.id });
       vuA = performance.now();
+      modeleAutre = VOITURES[m.mo] ? m.mo : 0;
       if (!invite) { invite = m.id; lancerHote(); }
       // Un invité qui recharge sa page repart avec ses propres compteurs.
-      ticInvite = m.t; ticRecu = tic; tirsInvite = m.n; changesInvite = m.g;
+      ticInvite = m.t; ticRecu = tic; tirsInvite = m.n; changesInvite = m.g; klaxonsInvite = m.kl;
       lien.envoyer({ k: 'bienvenue', pour: m.id, r: R });
     }
     if (!invite || m.id !== invite) return;
     if (m.k === 'adieu') return menu("L'autre joueur est parti.");
+    if (m.k === 'voiture' && VOITURES[m.mo]) modeleAutre = m.mo;
     if (m.k === 'c') {
       vuA = performance.now();
       if (m.t <= ticInvite) return;
       cmdInvite = { dir: Number(m.d) || 0, gaz: !!m.a, frein: !!m.f };
       ticInvite = m.t; ticRecu = tic;
       if (m.n > tirsInvite) { cmdInvite.tir = true; tirsInvite = m.n; }
+      if (m.kl > klaxonsInvite) { cmdInvite.klaxon = true; klaxonsInvite = m.kl; }
       if (m.g > changesInvite) { cmdInvite.change = true; changesInvite = m.g; }
     }
   });
 }
-function lancerHote() { cmdInvite = { dir: 0, frein: false }; lancer(creerPartie(piste)); }
+function lancerHote() { cmdInvite = { dir: 0, frein: false }; lancer(creerPartie(pisteVoulue(), undefined, [modele, modeleAutre])); }
 const ar = (n) => Math.round(n * 1000) / 1000;
 function instantane() {
   const e = partie;
   return {
-    k: 'e', p: e.piste, ph: e.phase, t: ar(e.t), s: e.score, g: e.gagnant, m: e.manche, a: ticInvite + (tic - ticRecu),
+    k: 'e', p: e.piste, ph: e.phase, t: ar(e.t), s: e.score, g: e.gagnant, ca: e.cause, m: e.manche, a: ticInvite + (tic - ticRecu),
     v: e.v.map((v) => CHAMPS.map((c) => (typeof v[c] === 'number' ? ar(v[c]) : v[c] === undefined ? 0 : v[c]))),
     b: e.bonus.map((o) => [o.id, o.o, ar(o.x), ar(o.z), ar(o.y)]), f: e.flaques.map((o) => [o.id, o.o, ar(o.x), ar(o.z), ar(o.y)]), ro: e.roquettes.map((o) => [o.id, ar(o.x), ar(o.z), ar(o.y), ar(o.cap)]),
     so: sonsAEnvoyer, l: ++lot,
@@ -142,7 +183,10 @@ function instantane() {
 /* ---------- Invité : prédit les deux voitures entre deux états de l'hôte ---------- */
 let prediction = new Prediction(), lotVu = 0, monId, accueilli = false, refus = 0;
 const ouvrirV = (t) => Object.fromEntries(CHAMPS.map((c, i) => [c, t[i]]));
+const dejaVu = (c) => { try { return sessionStorage.getItem('largue-room') === c; } catch { return false; } };
 function entrer(c) {
+  try { sessionStorage.setItem('largue-room', c); } catch {}
+  $('salonChoix').hidden = true;
   mode = 'invite'; moi = 1; code = c; accueilli = false; prediction = new Prediction(); lotVu = 0;
   try { monId = sessionStorage.getItem('largue-id') || crypto.randomUUID(); sessionStorage.setItem('largue-id', monId); } catch { monId = String(Math.random()); }
   $('salonTitre').textContent = 'Connexion à la partie'; $('salonCode').textContent = c; $('partager').hidden = true; $('salonEtat').textContent = 'On cherche la partie, ça peut prendre quelques secondes…';
@@ -167,7 +211,7 @@ function recevoirEtat(m) {
   if (neuve) lancer({ piste: m.p, v, bonus: [], flaques: [], roquettes: [], score: [0, 0] });
   const saut = neuve || partie.manche !== m.m, course = m.ph === 'course', avance = course ? Math.min(45, Math.max(0, tic - m.a)) * DT * 72 : 0;
   Object.assign(partie, {
-    phase: m.ph, t: m.t, score: m.s, gagnant: m.g, manche: m.m,
+    phase: m.ph, t: m.t, score: m.s, gagnant: m.g, cause: m.ca, manche: m.m,
     bonus: m.b.map(([id, o, x, z, y]) => ({ id, o, x, z, y })), flaques: m.f.map(([id, o, x, z, y]) => ({ id, o, x, z, y })),
     roquettes: m.ro.map(([id, x, z, y, cap]) => ({ id, x: x + Math.sin(cap) * avance, z: z + Math.cos(cap) * avance, y, cap })),
   });
@@ -179,6 +223,7 @@ const construireOk = (id) => PISTES.some((p) => p.id === id) && construire(id);
 
 /* ---------- Boucle ---------- */
 function effet(s) {
+  if (s.startsWith('klaxon')) { const k = Number(s[6]); son.klaxon(partie.v[k]?.modele ?? 0); rendu.klaxon(k); return; }
   son.jouer(s);
   if (s === 'impact') rendu.secouer(0.6);
   if (s === 'mur') rendu.secouer(0.3);
@@ -206,13 +251,13 @@ function boucle(ms) {
 }
 function pasLocal() {
   tic++;
-  const c = { ...commande(), tir: tirs > tirsVus, change: changes > changesVus };
-  tirsVus = tirs; changesVus = changes;
+  const c = { ...commande(), tir: tirs > tirsVus, change: changes > changesVus, klaxon: klaxons > klaxonsVus };
+  tirsVus = tirs; changesVus = changes; klaxonsVus = klaxons;
   const autre = mode === 'solo' ? robot(partie, 1, 0.94) : cmdInvite;
   pas(partie, [c, autre]);
   [c, autre].forEach((x, k) => Object.assign(partie.v[k], { dir: x.dir, gaz: x.gaz ? 1 : 0, frein: x.frein ? 1 : 0 }));
   if (mode === 'hote') {
-    cmdInvite.tir = cmdInvite.change = false;
+    cmdInvite.tir = cmdInvite.change = cmdInvite.klaxon = false;
     sonsAEnvoyer.push(...partie.sons);
     if (tic % 3 === 0) { lien.envoyer(instantane()); sonsAEnvoyer = []; }
   }
@@ -223,7 +268,7 @@ function pasInvite(silence) {
   if (!accueilli || silence) {
     // Sans réponse après trois saluts, on change de connexion jusqu'à trouver l'hôte.
     if (tic % 90 === 89) lien.changer();
-    if (tic % 15 === 0) lien.envoyer({ k: 'salut', id: monId, t: tic, n: tirs, g: changes });
+    if (tic % 15 === 0) lien.envoyer({ k: 'salut', id: monId, t: tic, n: tirs, g: changes, kl: klaxons, mo: modele });
     if (!accueilli && performance.now() > refus) menu(`Aucune partie avec le code ${code}.`);
     if (!partie) return;
   }
@@ -233,7 +278,7 @@ function pasInvite(silence) {
   prediction.avancer(tic, c, course);
   if (course) for (const q of partie.roquettes) { q.x += Math.sin(q.cap) * 72 * DT; q.z += Math.cos(q.cap) * 72 * DT; }
   partie.v[1].dir = c.dir;
-  if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, a: c.gaz ? 1 : 0, f: c.frein ? 1 : 0, n: tirs, g: changes });
+  if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, a: c.gaz ? 1 : 0, f: c.frein ? 1 : 0, n: tirs, g: changes, kl: klaxons });
 }
 let pocheVue = '', images96;
 function image(o) { const i = new Image(44, 44); i.src = images96[o]; i.alt = BONUS[o].nom; return i; }
@@ -258,11 +303,11 @@ function tableau(silence) {
     if (phaseVue !== 'depart' || bipVu !== n) { son.jouer('bip'); bipVu = n; }
     if (phaseVue !== 'depart') rendu.recentrer();
   } else if (e.phase === 'course') annoncer(e.t < 0.8 ? 'Partez !' : '');
-  else if (e.phase === 'manche') annoncer(e.gagnant === moi ? 'Semé !' : 'Largué !');
+  else if (e.phase === 'manche') annoncer(e.gagnant === moi ? 'Semé !' : 'Largué !', false, (e.gagnant === moi ? CAUSES[e.cause]?.[1] : CAUSES[e.cause]?.[0]) ?? '');
   else if (e.phase === 'fin' && phaseVue !== 'fin') {
     $('finTitre').textContent = e.score[moi] >= MANCHES ? 'Gagné' : 'Perdu';
     $('finScore').textContent = `${e.score[moi]} manche${e.score[moi] > 1 ? 's' : ''} à ${e.score[1 - moi]}`;
-    $('revanche').hidden = $('finPistes').hidden = mode === 'invite'; $('finAttente').hidden = mode !== 'invite';
+    $('revanche').hidden = $('finPistes').hidden = mode === 'invite'; choix(); $('finAttente').hidden = mode !== 'invite';
     montrer('fin');
   }
   if (e.phase === 'fin') annoncer(silence ? "Connexion perdue, on attend l'autre joueur…" : '', true);
@@ -302,8 +347,9 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 const etatSon = (oui) => { $('son').textContent = oui ? 'son' : 'muet'; $('son').setAttribute('aria-pressed', oui); };
 etatSon(son.estActif());
 $('son').onclick = () => { etatSon(son.basculer()); $('son').blur(); };
+function lancerSolo() { lancer(creerPartie(pisteVoulue(), undefined, [modele, (modele + 1 + Math.floor(Math.random() * (VOITURES.length - 1))) % VOITURES.length])); }
 $('creer').onclick = heberger;
-$('solo').onclick = () => { mode = 'solo'; moi = 0; lancer(creerPartie(piste)); };
+$('solo').onclick = () => { mode = 'solo'; moi = 0; lancerSolo(); };
 $('rejoindre').onsubmit = (e) => {
   e.preventDefault();
   const c = $('code').value.trim().toUpperCase();
@@ -317,16 +363,16 @@ $('partager').onclick = async () => {
   } catch (err) { if (err.name !== 'AbortError') $('salonEtat').textContent = url; }
 };
 $('annuler').onclick = $('quitter').onclick = $('finMenu').onclick = () => menu();
-$('revanche').onclick = () => { if (mode === 'solo') lancer(creerPartie(piste)); else lancerHote(); };
+$('revanche').onclick = () => { if (mode === 'solo') lancerSolo(); else lancerHote(); };
 // Pas d'adieu à la fermeture de la page : un rechargement doit pouvoir reprendre la partie.
 
 const params = new URLSearchParams(location.search);
 images96 = rendu.vignettes();
 if (params.has('test')) { window.jeu = { pilote: false, mesure: () => rendu.mesure(), get partie() { return partie; }, get vue() { return mode === 'invite' ? prediction.vue() : partie.v; }, get mode() { return mode; }, couper: () => lien.couper() }; rendu.leger(); }
-choixPistes($('pistes')); choixPistes($('finPistes').querySelector('div'));
+choix();
 // ?photo=docks&pas=600 : une seule image, après ce nombre de pas joués par deux pilotes automatiques.
 if (params.has('photo')) {
-  mode = 'solo'; lancer(creerPartie(params.get('photo'), 5)); $('touches').hidden = $('coin').hidden = params.has('nu');
+  mode = 'solo'; lancer(creerPartie(params.get('photo'), 5, (params.get('voitures') ?? '0,0').split(',').map(Number))); $('touches').hidden = $('coin').hidden = params.has('nu'); if (params.has('nu')) $('hud').hidden = $('klaxon').hidden = true;
   const n = Number(params.get('pas') ?? 500);
   // &avec=turbo,huile : bonus en poche puis déclenchés avant la photo ; &sol=1 : tous les bonus posés devant.
   const avec = params.get('avec')?.split(',') ?? [], quand = Number(params.get('quand') ?? 30);
@@ -338,8 +384,15 @@ if (params.has('photo')) {
   tableau(false); if (partie.phase === 'course') annoncer('');
   document.title = `ok ${JSON.stringify(rendu.mesure())}`;
 } else {
+  if (PISTES.some((p) => p.id === params.get('piste'))) { piste = params.get('piste'); choix(); }
   vitrine();
   const invitation = params.get('room')?.toUpperCase();
-  if (/^[A-Z]{4}$/.test(invitation ?? '')) entrer(invitation); else montrer('menu');
+  // Lien reçu : on choisit sa voiture puis on rejoint ; un rechargement reprend la partie directement.
+  if (!/^[A-Z]{4}$/.test(invitation ?? '')) montrer('menu');
+  else if (params.has('test') || dejaVu(invitation)) entrer(invitation);
+  else {
+    montrer('salon'); $('salonTitre').textContent = 'On t’invite à jouer'; $('salonCode').textContent = invitation; $('partager').hidden = true; $('salonEtat').textContent = '';
+    $('salonChoix').hidden = false; $('accepter').onclick = () => entrer(invitation);
+  }
   requestAnimationFrame(boucle);
 }

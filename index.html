@@ -2,19 +2,36 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="Des petits jeux à jouer à deux, avec un code.">
+<meta name="description" content="Largué, une course à deux voitures à jouer avec un code. Sème l'autre pour gagner la manche.">
+<meta name="theme-color" content="#1a112c">
 <link rel="icon" href="./icone.svg">
 <link rel="stylesheet" href="./commun.css">
 </head>
 <body class="accueil">
 <main>
-<h1>Arcade</h1>
-<p class="chapo">Des jeux à deux. L'un crée une partie, l'autre tape le code.</p>
-<ul class="jeux">
-<li><a href="./largue/"><span class="vignette" aria-hidden="true"><i></i><i></i></span><strong>Largué</strong><span>Course à deux voitures. Sème l'autre pour gagner la manche.</span></a></li>
-</ul>
+<section class="affiche">
+  <img src="./pistes/affiche.webp" alt="Deux voitures au coude à coude sur une piste suspendue au-dessus d'une planète" width="1600" height="1000">
+  <p class="marque">Arcade</p>
+  <div class="titre">
+    <h1>Largué</h1>
+    <p>Une course à deux, chacun sur son téléphone. Sème l'autre et la manche est pour toi.</p>
+    <a class="jouer" href="./largue/">Jouer</a>
+    <form action="./largue/" id="code"><label for="room">On t'a donné un code ?</label><input id="room" name="room" maxlength="4" pattern="[A-Za-z]{4}" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button>Rejoindre</button></form>
+  </div>
+</section>
+<section class="mondes">
+  <h2>Six mondes, aucun garde-fou</h2>
+  <ul>
+    <li><a href="./largue/?piste=carriere"><img src="./pistes/carriere.webp" alt="" loading="lazy"><span>La Carrière</span></a></li>
+    <li><a href="./largue/?piste=docks"><img src="./pistes/docks.webp" alt="" loading="lazy"><span>Les Docks</span></a></li>
+    <li><a href="./largue/?piste=glacier"><img src="./pistes/glacier.webp" alt="" loading="lazy"><span>Le Glacier</span></a></li>
+    <li><a href="./largue/?piste=volcan"><img src="./pistes/volcan.webp" alt="" loading="lazy"><span>Le Volcan</span></a></li>
+    <li><a href="./largue/?piste=jungle"><img src="./pistes/jungle.webp" alt="" loading="lazy"><span>La Jungle</span></a></li>
+    <li><a href="./largue/?piste=orbite"><img src="./pistes/orbite.webp" alt="" loading="lazy"><span>Orbite</span></a></li>
+  </ul>
+</section>
 </main>
 </body>
 </html>

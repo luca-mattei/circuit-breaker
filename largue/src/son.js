@@ -78,6 +78,13 @@ const EFFETS = {
   manche: () => [523, 659, 784, 1047].forEach((f, i) => note('square', f, f, 0.16, 0.2, ctx.currentTime + i * 0.1)),
   victoire: () => [523, 523, 659, 784, 659, 784, 1047].forEach((f, i) => note('square', f, f, 0.22, 0.22, ctx.currentTime + i * 0.13)),
 };
+/** Chaque voiture a son klaxon. */
+export function klaxon(modele) {
+  if (!ctx || !actif) return;
+  const airs = [[[392, 494], [0, 0.22]], [[784, 988], [0, 0.12, 0.2]], [[1175], [0, 0.1]], [[523, 659], [0, 0.12, 0.24, 0.36]], [[196, 247, 294], [0]], [[131, 165, 196], [0, 0.3]]];
+  const [notes, temps] = airs[modele] ?? airs[0], d = modele > 3 ? 0.5 : 0.11;
+  for (const t of temps) for (const f of notes) { note('sawtooth', f, f * 0.995, d, 0.16, ctx.currentTime + t); note('square', f, f, d, 0.07, ctx.currentTime + t); }
+}
 export function jouer(nom) { if (ctx && actif) EFFETS[nom]?.(); }
 
 // Boucle originale : basse syncopée, arpège, batterie bruitée.
