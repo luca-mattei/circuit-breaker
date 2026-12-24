@@ -1,11 +1,10 @@
 import { construire, PISTES } from './pistes.js';
 import { creerRendu } from './rendu.js';
 import { nouveauCode, rejoindre } from './reseau.js';
-import { avancer, creerPartie, DEFAUT, DT, MANCHES, pas, R, robot } from './sim.js';
+import { avancer, BONUS, CHAMPS, creerPartie, DEFAUT, DT, ECART, MANCHES, pas, R, robot } from './sim.js';
 import * as son from './son.js';
 
 const $ = (id) => document.getElementById(id);
-const NOMS = { turbo: 'turbo', huile: 'huile', missile: 'missile', mini: 'mini' };
 const RETARD = 0.1; // l'adversaire est affiché avec 100 ms de retard pour lisser le réseau
 const SILENCE = 2500; // ms sans nouvelle avant la pause
 const rendu = creerRendu($('toile'));
@@ -16,9 +15,9 @@ let phaseVue = '', bipVu = 0;
 
 /* ---------- Commandes ---------- */
 const appuis = new Set();
-let tirs = 0;
-const CLAVIER = { ArrowLeft: 'gauche', a: 'gauche', q: 'gauche', ArrowRight: 'droite', d: 'droite', ArrowDown: 'frein', s: 'frein', ' ': 'tir', Enter: 'tir' };
-const appuyer = (t) => { if (!appuis.has(t) && t === 'tir') tirs++; appuis.add(t); };
+let tirs = 0, changes = 0, changesVus = 0;
+const CLAVIER = { ArrowLeft: 'gauche', a: 'gauche', q: 'gauche', ArrowRight: 'droite', d: 'droite', ArrowDown: 'frein', s: 'frein', ' ': 'tir', Enter: 'tir', ArrowUp: 'change', Shift: 'change', e: 'change' };
+const appuyer = (t) => { if (!appuis.has(t)) { if (t === 'tir') tirs++; if (t === 'change') changes++; } appuis.add(t); };
 addEventListener('keydown', (e) => {
   const t = CLAVIER[e.key] ?? CLAVIER[e.key.toLowerCase()];
   if (!t || mode === 'menu' || !partie || partie.phase === 'fin') return;
@@ -33,7 +32,7 @@ for (const b of $('touches').children) {
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, lacher);
 }
 // Le cap augmente vers la gauche de l'écran : gauche = +1.
-const commande = () => (window.jeu?.pilote ? robot(partie, moi, 1) : { dir: (appuis.has('gauche') ? 1 : 0) - (appuis.has('droite') ? 1 : 0), frein: appuis.has('frein') });
+const commande = () => (window.jeu?.pilote ? { ...robot(partie, moi, 1), tir: false, change: false } : { dir: (appuis.has('gauche') ? 1 : 0) - (appuis.has('droite') ? 1 : 0), frein: appuis.has('frein') });
 
 /* ---------- Écrans ---------- */
 function montrer(ecran) {
@@ -57,7 +56,7 @@ function choixPistes(boite) {
   }));
 }
 function lancer(p) {
-  partie = p; accumule = 0; phaseVue = ''; appuis.clear(); tirsVus = tirs;
+  partie = p; accumule = 0; phaseVue = ''; appuis.clear(); tirsVus = tirs; changesVus = changes;
   rendu.charger(p.piste);
   montrer(null);
   $('s0').classList.toggle('moi', moi === 0); $('s1').classList.toggle('moi', moi === 1);
@@ -75,7 +74,7 @@ function menu(message) {
 }
 
 /* ---------- Hôte : fait tourner la partie ---------- */
-let invite = null, cmdInvite = { dir: 0, frein: false }, tirsInvite = 0, tirsVus = 0, ticInvite = 0, ticRecu = 0, sonsAEnvoyer = [], lot = 0;
+let invite = null, cmdInvite = { dir: 0, frein: false }, tirsInvite = 0, changesInvite = 0, tirsVus = 0, ticInvite = 0, ticRecu = 0, sonsAEnvoyer = [], lot = 0;
 function heberger() {
   mode = 'hote'; moi = 0; code = nouveauCode(); invite = null;
   $('salonTitre').textContent = "Donne ce code à l'autre joueur";
@@ -87,7 +86,7 @@ function heberger() {
       vuA = performance.now();
       if (!invite) { invite = m.id; lancerHote(); }
       // Un invité qui recharge sa page repart avec ses propres compteurs.
-      ticInvite = m.t; ticRecu = tic; tirsInvite = m.n;
+      ticInvite = m.t; ticRecu = tic; tirsInvite = m.n; changesInvite = m.g;
       lien.envoyer({ k: 'bienvenue', pour: m.id, r: R });
     }
     if (!invite || m.id !== invite) return;
@@ -98,6 +97,7 @@ function heberger() {
       cmdInvite = { dir: m.d, frein: !!m.f };
       ticInvite = m.t; ticRecu = tic;
       if (m.n > tirsInvite) { cmdInvite.tir = true; tirsInvite = m.n; }
+      if (m.g > changesInvite) { cmdInvite.change = true; changesInvite = m.g; }
     }
   });
 }
@@ -106,17 +106,16 @@ const ar = (n) => Math.round(n * 1000) / 1000;
 function instantane() {
   const e = partie;
   return {
-    k: 'e', p: e.piste, ph: e.phase, t: ar(e.t), s: e.score, g: e.gagnant, ec: ar(e.ecart), m: e.manche, a: ticInvite + (tic - ticRecu),
-    v: e.v.map((v) => [v.x, v.z, v.y, v.vx, v.vz, v.vy, v.cap, v.i, v.d, v.sol ? 1 : 0, v.turbo, v.toupie, v.mini, v.objet, v.derape, v.chute, v.abri, v.vire, v.w, v.sonne, v.dir ?? 0].map((x) => (typeof x === 'number' ? ar(x) : x))),
-    c: e.caisses.map((x) => (x > 0 ? 1 : 0)).join(''), h: e.huiles.map((o) => [o.id, ar(o.x), ar(o.z), ar(o.y)]), mi: e.missiles.map((o) => [o.id, ar(o.x), ar(o.z), ar(o.y), ar(o.cap)]),
+    k: 'e', p: e.piste, ph: e.phase, t: ar(e.t), s: e.score, g: e.gagnant, m: e.manche, a: ticInvite + (tic - ticRecu),
+    v: e.v.map((v) => CHAMPS.map((c) => (typeof v[c] === 'number' ? ar(v[c]) : v[c] === undefined ? 0 : v[c]))),
+    b: e.bonus.map((o) => [o.id, o.o, ar(o.x), ar(o.z), ar(o.y)]), f: e.flaques.map((o) => [o.id, o.o, ar(o.x), ar(o.z), ar(o.y)]), ro: e.roquettes.map((o) => [o.id, ar(o.x), ar(o.z), ar(o.y), ar(o.cap)]),
     so: sonsAEnvoyer, l: ++lot,
   };
 }
 
 /* ---------- Invité : prédit sa voiture, lisse l'adversaire ---------- */
 let images = [], historique = new Map(), decalage = { x: 0, y: 0, z: 0, cap: 0 }, lotVu = 0, monId, accueilli = false, refus = 0;
-const CHAMPS = ['x', 'z', 'y', 'vx', 'vz', 'vy', 'cap', 'i', 'd', 'sol', 'turbo', 'toupie', 'mini', 'objet', 'derape', 'chute', 'abri', 'vire', 'w', 'sonne', 'dir'];
-const ouvrirV = (t) => { const v = Object.fromEntries(CHAMPS.map((c, i) => [c, t[i]])); v.sol = !!v.sol; return v; };
+const ouvrirV = (t) => Object.fromEntries(CHAMPS.map((c, i) => [c, t[i]]));
 function entrer(c) {
   mode = 'invite'; moi = 1; code = c; accueilli = false; images = []; lotVu = 0;
   try { monId = sessionStorage.getItem('largue-id') || crypto.randomUUID(); sessionStorage.setItem('largue-id', monId); } catch { monId = String(Math.random()); }
@@ -139,12 +138,12 @@ function recevoirEtat(m) {
   if (!construireOk(m.p)) return;
   const v = m.v.map(ouvrirV);
   const neuve = !partie || partie.piste !== m.p || (partie.phase === 'fin' && m.ph !== 'fin');
-  if (neuve) { lancer({ piste: m.p, v: v.map((x) => ({ ...x })), caisses: [], huiles: [], missiles: [], score: [0, 0] }); images = []; }
+  if (neuve) { lancer({ piste: m.p, v: v.map((x) => ({ ...x })), bonus: [], flaques: [], roquettes: [], score: [0, 0] }); images = []; }
   const nouvelleManche = partie.manche !== m.m;
-  images.push({ a: vuA / 1000, v: v[0], mi: m.mi });
+  images.push({ a: vuA / 1000, v: v[0], ro: m.ro });
   if (nouvelleManche) images = images.slice(-1);
   while (images.length > 30) images.shift();
-  Object.assign(partie, { phase: m.ph, t: m.t, score: m.s, gagnant: m.g, ecart: m.ec, manche: m.m, caisses: [...m.c].map(Number), huiles: m.h.map(([id, x, z, y]) => ({ id, x, z, y })) });
+  Object.assign(partie, { phase: m.ph, t: m.t, score: m.s, gagnant: m.g, manche: m.m, bonus: m.b.map(([id, o, x, z, y]) => ({ id, o, x, z, y })), flaques: m.f.map(([id, o, x, z, y]) => ({ id, o, x, z, y })) });
   for (const s of m.so) effet(s);
   // Réconciliation : on repart de l'état de l'hôte et on rejoue nos commandes plus récentes.
   const avant = partie.v[1], aff = { x: avant.x + decalage.x, y: avant.y + decalage.y, z: avant.z + decalage.z, cap: avant.cap + decalage.cap };
@@ -166,8 +165,8 @@ function adversaire(maintenant) {
   for (const c of ['x', 'z', 'y']) v[c] = A.v[c] + (C.v[c] - A.v[c]) * k;
   v.cap = A.v.cap + Math.atan2(Math.sin(C.v.cap - A.v.cap), Math.cos(C.v.cap - A.v.cap)) * k;
   partie.v[0] = v;
-  partie.missiles = A.mi.map(([id, x, z, y, cap]) => {
-    const f = C.mi.find((o) => o[0] === id) ?? [id, x, z, y, cap];
+  partie.roquettes = A.ro.map(([id, x, z, y, cap]) => {
+    const f = C.ro.find((o) => o[0] === id) ?? [id, x, z, y, cap];
     return { id, x: x + (f[1] - x) * k, z: z + (f[2] - z) * k, y, cap: f[4] };
   });
 }
@@ -175,7 +174,7 @@ function adversaire(maintenant) {
 /* ---------- Boucle ---------- */
 function effet(s) {
   son.jouer(s);
-  if (s === 'choc') rendu.secouer(1.6);
+  if (s === 'impact') rendu.secouer(0.6);
   if (s === 'mur') rendu.secouer(0.3);
   if (s === 'tole') rendu.secouer(0.9);
 }
@@ -207,13 +206,13 @@ function boucle(ms) {
 }
 function pasLocal() {
   tic++;
-  const c = { ...commande(), tir: tirs > tirsVus };
-  tirsVus = tirs;
+  const c = { ...commande(), tir: tirs > tirsVus, change: changes > changesVus };
+  tirsVus = tirs; changesVus = changes;
   const autre = mode === 'solo' ? robot(partie, 1, 0.94) : cmdInvite;
   pas(partie, [c, autre]);
   partie.v[0].dir = c.dir; partie.v[1].dir = autre.dir;
   if (mode === 'hote') {
-    cmdInvite.tir = false;
+    cmdInvite.tir = cmdInvite.change = false;
     sonsAEnvoyer.push(...partie.sons);
     if (tic % 3 === 0) { lien.envoyer(instantane()); sonsAEnvoyer = []; }
   }
@@ -222,7 +221,7 @@ function pasLocal() {
 function pasInvite(silence) {
   tic++;
   if (!accueilli || silence) {
-    if (tic % 30 === 0) lien.envoyer({ k: 'salut', id: monId, t: tic, n: tirs });
+    if (tic % 30 === 0) lien.envoyer({ k: 'salut', id: monId, t: tic, n: tirs, g: changes });
     if (!accueilli && performance.now() > refus) menu(`Aucune partie avec le code ${code}.`);
     if (!partie) return;
   }
@@ -231,15 +230,24 @@ function pasInvite(silence) {
   historique.set(tic, c); historique.delete(tic - 120);
   if (partie.phase === 'course') avancer(partie.piste, partie.v[1], c, true);
   partie.v[1].dir = c.dir;
-  if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, f: c.frein ? 1 : 0, n: tirs });
+  if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, f: c.frein ? 1 : 0, n: tirs, g: changes });
 }
+let pocheVue = '', images96;
+function image(o) { const i = new Image(44, 44); i.src = images96[o]; i.alt = BONUS[o].nom; return i; }
 function tableau(silence) {
   const e = partie, av = e.v[0].d - e.v[1].d;
   $('s0').firstChild.textContent = e.score[0]; $('s1').firstChild.textContent = e.score[1];
-  $('curseur').style.left = `${50 - Math.max(-1, Math.min(1, av / e.ecart)) * 46}%`;
-  $('metres').textContent = `${Math.min(Math.round(Math.abs(av)), Math.round(e.ecart))} / ${Math.round(e.ecart)} m`;
-  const o = e.v[moi].objet;
-  $('bonus').textContent = o ? NOMS[o] : '–'; $('bonus').parentElement.classList.toggle('plein', !!o);
+  $('curseur').style.left = `${50 - Math.max(-1, Math.min(1, av / ECART)) * 46}%`;
+  $('metres').textContent = `${Math.min(Math.round(Math.abs(av)), ECART)} / ${ECART} m`;
+  const poche = e.v[moi].poche, cle = JSON.stringify(poche);
+  if (cle !== pocheVue) {
+    pocheVue = cle;
+    const [o, n] = poche[0] ?? [];
+    $('bonus').replaceChildren(...(o ? [image(o), `${BONUS[o].nom}${n > 1 ? ` ×${n}` : ''}`] : ['–']));
+    $('bonus').parentElement.classList.toggle('plein', !!o);
+    $('change').hidden = poche.length < 2;
+    $('change').replaceChildren(...poche.slice(1).map(([x]) => image(x)));
+  }
   if (silence) annoncer("Connexion perdue, on attend l'autre joueur…", true);
   else if (e.phase === 'depart') {
     const n = Math.max(1, 3 - Math.floor(e.t));
@@ -310,13 +318,20 @@ $('revanche').onclick = () => { if (mode === 'solo') lancer(creerPartie(piste));
 // Pas d'adieu à la fermeture de la page : un rechargement doit pouvoir reprendre la partie.
 
 const params = new URLSearchParams(location.search);
+images96 = rendu.vignettes();
 if (params.has('test')) { window.jeu = { pilote: false, mesure: () => rendu.mesure(), get partie() { return partie; }, get mode() { return mode; }, couper: () => lien.couper() }; rendu.leger(); }
 choixPistes($('pistes')); choixPistes($('finPistes').querySelector('div'));
 // ?photo=docks&pas=600 : une seule image, après ce nombre de pas joués par deux pilotes automatiques.
 if (params.has('photo')) {
   mode = 'solo'; lancer(creerPartie(params.get('photo'), 5)); $('touches').hidden = $('coin').hidden = params.has('nu');
   const n = Number(params.get('pas') ?? 500);
-  for (let i = 0; i < n; i++) { pas(partie, [robot(partie, 0, 0.96), robot(partie, 1, 0.94)]); if (i > n - 26) rendu.dessiner(partie, DT, i < n - 1); }
+  // &avec=turbo,huile : bonus en poche puis déclenchés avant la photo ; &sol=1 : tous les bonus posés devant.
+  const avec = params.get('avec')?.split(',') ?? [], quand = Number(params.get('quand') ?? 30);
+  for (let i = 0; i < n; i++) {
+    const c = [0, 1].map((k) => ({ ...robot(partie, k, 0.95), tir: false, change: false }));
+    if (i === n - quand) avec.forEach((o, k) => { if (o) { partie.v[k].poche = [[o, BONUS[o].charges], ['roquette', 5]]; c[k].tir = true; } });
+    if (params.has('sol') && i === n - 18) { const q = partie.v[0]; partie.bonus = Object.keys(BONUS).map((o, j) => ({ id: 900 + j, o, x: q.x + Math.sin(q.cap) * (17 + 5 * Math.floor(j / 3)) + Math.cos(q.cap) * ((j % 3) - 1) * 4.2, z: q.z + Math.cos(q.cap) * (17 + 5 * Math.floor(j / 3)) - Math.sin(q.cap) * ((j % 3) - 1) * 4.2, y: q.y, i: q.i, c: 0, age: 0 })); }
+    pas(partie, c); if (i > n - 26) rendu.dessiner(partie, DT, i < n - 1); }
   tableau(false); if (partie.phase === 'course') annoncer('');
   document.title = `ok ${JSON.stringify(rendu.mesure())}`;
 } else {

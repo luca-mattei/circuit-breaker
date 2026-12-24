@@ -34,3 +34,5 @@ fieldset div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #panneau { position: fixed; z-index: 3; left: max(12px, env(safe-area-inset-left)); right: max(92px, calc(env(safe-area-inset-right) + 80px)); top: calc(max(10px, env(safe-area-inset-top)) + 84px); max-width: 420px; max-height: 46vh; overflow: auto; touch-action: pan-y; padding: 12px; background: rgb(20 12 32 / .82); display: grid; gap: 8px; }
 #curseurs { display: grid; gap: 6px; } #curseurs label { display: grid; font-size: 17px; } #curseurs span { display: flex; justify-content: space-between; }
 #curseurs input { width: 100%; height: 30px; accent-color: var(--or); touch-action: pan-x; } #panneau button { min-height: 44px; border: 2px solid var(--doux); background: none; }
+#bonus { display: grid; justify-items: center; gap: 2px; font-size: 18px; } #touches img { pointer-events: none; }
+#touches #change { right: calc(max(12px, env(safe-area-inset-right)) + 92px); width: 60px; display: grid; place-items: center; align-content: center; } #touches #change img { width: 40px; height: 40px; }

@@ -47,6 +47,36 @@ function catmull(a, b, c, d, t) {
   return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
 }
 
+/**
+ * Bords de la piste, sans marquage : le vide presque partout, un mur dans certains virages, et des
+ * culs-de-sac où la piste a l'air de continuer tout droit. large[côté][i], mur[côté][i], côté 0 = gauche.
+ */
+function border(p) {
+  const { pts, N, pas, demi } = p, n = (m) => Math.round(m / pas);
+  p.large = [0, 1].map(() => new Float32Array(N).fill(demi));
+  p.mur = [0, 1].map(() => new Uint8Array(N));
+  const tourne = (i) => { const a = pts[(i - n(13) + N) % N], b = pts[(i + n(13)) % N]; return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz); };
+  const t = pts.map((_, i) => tourne(i)), virages = [];
+  for (let i = 0; i < N; i++) {
+    if (Math.abs(t[i]) < 0.62) continue;
+    let max = true;
+    for (let k = -n(22); k <= n(22) && max; k++) max = Math.abs(t[(i + k + N) % N]) <= Math.abs(t[i]);
+    if (max && i > n(30) && i < N - n(20)) { virages.push(i); i += n(22); }
+  }
+  virages.forEach((i, k) => {
+    const c = t[i] > 0 ? 0 : 1, s = c ? 1 : -1; // extérieur du virage
+    if (k % 3 === 1) { for (let j = -n(17); j <= n(13); j++) p.mur[c][(i + j + N) % N] = 1; return; }
+    if (k % 3 === 2) return;
+    const plus = 9, libre = [];
+    for (let j = -n(20); j <= n(2); j++) {
+      const m = (i + j + N) % N, q = pts[m], x = q.x - q.tz * s * (demi + plus), z = q.z + q.tx * s * (demi + plus);
+      if (pts.some((o, l) => Math.min(Math.abs(l - m), N - Math.abs(l - m)) > n(34) && Math.hypot(o.x - x, o.z - z) < demi + 4)) return;
+      libre.push([m, Math.min(1, (j + n(20)) / n(15))]);
+    }
+    for (const [m, r] of libre) p.large[c][m] = demi + plus * r * r * (3 - 2 * r);
+  });
+}
+
 /** Échantillons régulièrement espacés : position, tangente, hauteur. Mis en cache par piste. */
 const cache = new Map();
 export function construire(id) {
@@ -78,14 +108,7 @@ export function construire(id) {
     pts[i].tz = (b.z - a.z) / l;
   }
   const piste = { ...def, pts, N, pas: total / N, longueur: total };
-  // Caisses bonus : des rangées de trois, tous les ~90 m.
-  piste.caisses = [];
-  const rangees = Math.floor(total / 90);
-  for (let r = 0; r < rangees; r++)
-    for (const cote of [-0.55, 0, 0.55]) {
-      const i = Math.floor(((r + 0.6) / rangees) * N) % N, p = pts[i];
-      piste.caisses.push({ i, x: p.x - p.tz * cote * def.demi, z: p.z + p.tx * cote * def.demi, y: p.y });
-    }
+  border(piste);
   cache.set(id, piste);
   return piste;
 }

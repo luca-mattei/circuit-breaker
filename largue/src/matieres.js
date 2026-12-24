@@ -25,8 +25,8 @@ export function toile(l, h, peindre, { couleur = true, repete = true } = {}) {
 }
 const css = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
-/** Chaussée : grain, fissures, traces, lignes de rive et tirets. u = largeur, v = 16 m. */
-export function chaussee({ base, grain, ligne, glace }) {
+/** Chaussée : grain, fissures et traces, sans aucun marquage. u = largeur, v = 16 m. */
+export function chaussee({ base, grain, tache, glace }) {
   const r = alea(11);
   return toile(512, 512, (c, l, h) => {
     c.fillStyle = css(base); c.fillRect(0, 0, l, h);
@@ -35,9 +35,8 @@ export function chaussee({ base, grain, ligne, glace }) {
     for (const x of [0.3, 0.7]) { const g = c.createLinearGradient((x - 0.13) * l, 0, (x + 0.13) * l, 0); g.addColorStop(0, 'transparent'); g.addColorStop(0.5, glace ? '#fff' : '#000'); g.addColorStop(1, 'transparent'); c.globalAlpha = glace ? 0.3 : 0.24; c.fillStyle = g; c.fillRect((x - 0.13) * l, 0, 0.26 * l, h); }
     c.globalAlpha = glace ? 0.55 : 0.3; c.strokeStyle = glace ? '#fff' : '#0b0a0d'; c.lineWidth = 1.5;
     for (let i = 0; i < 9; i++) { let x = r() * l, y = r() * h; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 7; k++) c.lineTo((x += (r() - 0.5) * 60), (y += (r() - 0.5) * 60)); c.stroke(); }
-    c.globalAlpha = 0.95; c.fillStyle = css(ligne);
-    c.fillRect(l * 0.055, 0, 9, h); c.fillRect(l * 0.945 - 9, 0, 9, h);
-    c.globalAlpha = 0.8; for (const y of [0, 0.5]) c.fillRect(l * 0.5 - 4, y * h, 8, h * 0.26);
+    // Taches de la couleur du décor : le chemin se fond dedans, rien ne marque le bord.
+    for (let i = 0; i < 46; i++) { const x = r() < 0.5 ? r() * 0.2 : 0.8 + r() * 0.2, e = 16 + r() * 46, g = c.createRadialGradient(x * l, r() * h, 0, x * l, r() * h, e); g.addColorStop(0, css(tache)); g.addColorStop(1, 'transparent'); c.globalAlpha = 0.5; c.fillStyle = g; c.fillRect(0, 0, l, h); }
   });
 }
 export const grain = (f = 1) => toile(256, 256, (c, l, h) => {
@@ -54,6 +53,8 @@ export const vagues = () => toile(256, 256, (c, l, h) => {
   c.putImageData(d, 0, 0);
 }, { couleur: false });
 export const halo = () => toile(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, { repete: false });
+/** Flamme en gros pixels. */
+export const pixels = () => { const t = toile(8, 8, (c) => { const r = alea(8); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (Math.hypot(x - 3.5, y - 3.5) < 2.4 + r() * 1.6) { const v = 170 + Math.floor(r() * 86); c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, y, 1, 1); } }, { repete: false }); t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; return t; };
 export const tole = () => toile(256, 128, (c, l, h) => {
   c.fillStyle = '#e4e4e4'; c.fillRect(0, 0, l, h);
   for (let x = 0; x < l; x += 16) { c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x, 6, 6, h - 12); c.fillStyle = 'rgba(255,255,255,.65)'; c.fillRect(x + 7, 6, 3, h - 12); }

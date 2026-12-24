@@ -23,18 +23,19 @@
   <button data-t="droite" aria-label="Tourner à droite">▶</button>
   <button data-t="frein" aria-label="Freiner">frein</button>
   <button data-t="tir" aria-label="Utiliser le bonus"><span id="bonus">–</span></button>
+  <button data-t="change" id="change" aria-label="Changer de bonus" hidden></button>
 </div>
 <div id="coin"><button id="son">son</button><button id="quitter" hidden>quitter</button><button id="reglages" hidden>réglages</button></div>
 <div id="panneau" hidden><div id="curseurs"></div><button id="origine">Valeurs de départ</button><button id="copier">Copier mes valeurs</button></div>
 
 <section id="menu" class="ecran">
   <h1>Largué</h1>
-  <p>Sème l'autre voiture pour gagner la manche. Premier à cinq.</p>
+  <p>Sème l'autre voiture pour gagner la manche. Rien ne marque le bord : regarde où tu vas. Premier à huit.</p>
   <fieldset><legend>Piste</legend><div id="pistes"></div></fieldset>
   <button id="creer" class="gros">Créer une partie à deux</button>
   <form id="rejoindre"><label for="code">Code reçu</label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button>Rejoindre</button></form>
   <button id="solo">S'entraîner contre l'ordinateur</button>
-  <p class="aide">Les gaz sont automatiques. Clavier : flèches gauche et droite, bas pour freiner, espace pour le bonus.</p>
+  <p class="aide">Les gaz sont automatiques. Aucun bonus ne part tout seul : tu le déclenches. Clavier : flèches gauche et droite, bas pour freiner, espace pour le bonus, haut pour en changer.</p>
   <a href="../">Tous les jeux</a>
 </section>
 <section id="salon" class="ecran" hidden>

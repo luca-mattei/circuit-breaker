@@ -3,9 +3,9 @@ import * as T from 'three';
 import { alea, assembler, bruit, grain, halo, relief, rocher, tole, vagues } from './matieres.js';
 
 export const AMBIANCES = {
-  carriere: { haut: 0x2f9be8, bas: 0xffe2b0, brume: 0xf6cfa0, loin: [120, 330], soleil: 0xffdfae, force: 3.4, ciel: 0.75, pos: [-50, 62, -38], route: { base: 0x57505f, grain: 0xb7a9b8, ligne: 0xfff4dc }, vibreur: [0xfff4dc, 0xe5322d], flanc: 0xb5532f, dessous: -34, expo: 1.0, banniere: '#e5322d', poussiere: 0xf0c08a },
-  docks: { haut: 0x1b2468, bas: 0xb0688f, brume: 0x3f3272, loin: [100, 330], soleil: 0xc4ccff, force: 3.6, ciel: 1.45, pos: [48, 66, 30], route: { base: 0x565a78, grain: 0xb4b9e0, ligne: 0x8ffff0 }, vibreur: [0x18f0d8, 0xff2f9a], neon: true, flanc: 0x3b3f63, dessous: -17, expo: 1.15, banniere: '#ff2f9a', poussiere: 0xb9b4e8 },
-  glacier: { haut: 0x3d8fe0, bas: 0xffd3dc, brume: 0xd6e6fa, loin: [110, 320], soleil: 0xfff0dc, force: 2.7, ciel: 0.8, pos: [44, 56, -46], route: { base: 0x8ebad6, grain: 0xffffff, ligne: 0xff6a1f, glace: true }, vibreur: [0xffffff, 0xff6a1f], flanc: 0x5fb6dc, dessous: -30, expo: 0.88, banniere: '#0f6fb8', poussiere: 0xffffff },
+  carriere: { haut: 0x2f9be8, bas: 0xffe2b0, brume: 0xf6cfa0, loin: [120, 330], soleil: 0xffdfae, force: 3.4, ciel: 0.75, pos: [-50, 62, -38], route: { base: 0xb9764a, grain: 0xf0c08a, tache: 0xe9a35c }, flanc: 0xb5532f, dessous: -34, expo: 1.0, banniere: '#e5322d', poussiere: 0xf0c08a },
+  docks: { haut: 0x1b2468, bas: 0xb0688f, brume: 0x3f3272, loin: [100, 330], soleil: 0xc4ccff, force: 3.6, ciel: 1.45, pos: [48, 66, 30], route: { base: 0x5d6088, grain: 0xb4b9e0, tache: 0x4b4f78 }, metal: true, flanc: 0x3b3f63, dessous: -17, expo: 1.15, banniere: '#ff2f9a', poussiere: 0xb9b4e8 },
+  glacier: { haut: 0x3d8fe0, bas: 0xffd3dc, brume: 0xd6e6fa, loin: [110, 320], soleil: 0xfff0dc, force: 2.7, ciel: 0.8, pos: [44, 56, -46], route: { base: 0xb4d4ea, grain: 0xffffff, tache: 0xf6fbff, glace: true }, flanc: 0x5fb6dc, dessous: -30, expo: 0.88, banniere: '#0f6fb8', poussiere: 0xffffff },
 };
 const melange = (a, b, t) => new T.Color(a).lerp(new T.Color(b), Math.max(0, Math.min(1, t)));
 const lisse = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -127,6 +127,15 @@ export function creerDecor(p, a) {
     const flocons = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ map: halo(), color: 0xffffff, size: 0.42, transparent: true, opacity: 0.9, depthWrite: false })); flocons.geometry.setAttribute('position', new T.BufferAttribute(pos, 3)); flocons.frustumCulled = false; g.add(flocons);
     animes.push((s, dt, cam) => { for (let i = 0; i < n; i++) { pos[i * 3 + 1] -= dt * (5 + (i % 5)); pos[i * 3] += dt * 2; for (const [k, c] of [[0, cam.x], [1, cam.y - 40], [2, cam.z]]) { const j = i * 3 + k; pos[j] = c + ((((pos[j] - c + 35) % 70) + 70) % 70) - 35; } } flocons.geometry.attributes.position.needsUpdate = true; });
   }
+
+  // Murs sans signalisation, faits de la matière du lieu.
+  const blocs = [];
+  for (const k of [0, 1]) for (let i = 0; i < p.N; i++) if (p.mur[k][i] && i % (p.id === 'docks' ? 7 : 2) === 0) {
+    const q = p.pts[i], c = (k ? 1 : -1) * (p.demi + (p.id === 'docks' ? 1.5 : 1.1)), r = h(), cap = Math.atan2(q.tx, q.tz);
+    for (let n = 0; n < (p.id === 'docks' ? 1 + Math.round(r) : 1); n++) blocs.push({ r, n, x: q.x - q.tz * c, y: q.y, z: q.z + q.tx * c, cap });
+  }
+  if (p.id === 'docks') serie(new T.BoxGeometry(2.6, 2.7, 6.9), new T.MeshStandardMaterial({ map: tole(), roughness: 0.5, metalness: 0.25 }), blocs.map((o) => ({ p: [o.x, o.y + 1.35 + o.n * 2.72, o.z], r: [0, o.cap, 0], c: [0x4b5080, 0x5a4a86, 0x3f5a86][Math.floor(o.r * 3) % 3] })));
+  else serie(rocher(9, 2, 0.4), new T.MeshStandardMaterial({ roughness: p.id === 'glacier' ? 0.35 : 0.95 }), blocs.map((o) => ({ p: [o.x, o.y + 0.3, o.z], r: [o.r * 5, o.r * 9, 0], e: [1.7, 1.8 + o.r * 1.2, 1.7], c: p.id === 'glacier' ? 0xb7ddf2 : [0xc4683c, 0xd98a52, 0xb0532f][Math.floor(o.r * 3) % 3] })));
 
   // Piliers qui portent la piste.
   const hauts = [];

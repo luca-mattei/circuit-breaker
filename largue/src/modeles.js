@@ -55,16 +55,34 @@ export function voiture(couleur, numero) {
     const f = new T.Mesh(new T.ConeGeometry(0.24, 1.9, 10, 1, true), new T.MeshBasicMaterial({ color: 0x58d8ff, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }));
     f.rotation.x = -Math.PI / 2; f.position.set(x, 0.5, -3.1); f.visible = false; g.add(f); return f;
   });
+  g.ailes = new T.Group(); g.ailes.position.set(0, 1.3, -0.2); g.ailes.visible = false;
+  for (const x of [1, -1]) { const w = ombre(new T.Mesh(assembler([0, 1, 2].map((i) => [B(2.1 - i * 0.45, 0.08, 0.55), [x * (1.6 - i * 0.12), 0, 0.4 - i * 0.5], [0, x * i * 0.2, 0], 1, i % 2 ? 0x8fd8ff : 0xffffff])), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }))); g.ailes.add(w); }
+  g.add(g.ailes);
   g.caisse = caisse;
+  // Voiture calcinée : toutes ses matières passent au noir.
+  const mats = new Set(); g.traverse((o) => { if (o.isMesh && !g.flammes.includes(o)) mats.add(o.material); });
+  const memo = [...mats].map((m) => [m, m.color.clone(), m.emissiveIntensity]);
+  g.noircir = (oui) => { if (g.noir === oui) return; g.noir = oui; for (const [m, c, e] of memo) { if (oui) m.color.set(0x060505); else m.color.copy(c); if (e !== undefined) m.emissiveIntensity = oui ? 0 : e; } };
   return g;
 }
 
-export function caisseBonus() {
-  const face = toile(128, 128, (c) => {
-    const d = c.createLinearGradient(0, 0, 128, 128); d.addColorStop(0, '#ffe45c'); d.addColorStop(1, '#ff8a1e'); c.fillStyle = d; c.fillRect(0, 0, 128, 128);
-    c.strokeStyle = '#fff8e0'; c.lineWidth = 12; c.strokeRect(6, 6, 116, 116); c.fillStyle = '#4a1d5c'; c.font = 'italic 800 104px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 60, 70);
-  }, { repete: false });
-  return { geo: new RoundedBoxGeometry(1.7, 1.7, 1.7, 3, 0.22), mat: new T.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.3 }) };
+/** Chaque bonus se reconnaît à sa forme, posé sur la piste. */
+export function objetBonus(o) {
+  const C = (a, b, h, n = 14) => new T.CylinderGeometry(a, b, h, n), S = (r) => new T.SphereGeometry(r, 14, 10), B = (l, h, q) => new T.BoxGeometry(l, h, q), Z = [0, 0, 0], g = new T.Group();
+  const fleches = (s) => [1, -1].flatMap((x) => [[new T.ConeGeometry(0.42, 0.7, 4), [x * 1.55, 0.6, 0], [0, 0, -x * s * Math.PI / 2], 1, 0xffd23e], [B(0.5, 0.24, 0.24), [x * (1.55 - s * 0.5), 0.6, 0], Z, 1, 0xffd23e]]);
+  const m = {
+    turbo: () => [[C(0.42, 0.42, 1.5), [0, 0.7, 0], [Math.PI / 2, 0, 0], 1, 0x1677ff], [S(0.42), [0, 0.7, 0.75], Z, 1, 0x1677ff], [C(0.44, 0.44, 0.24), [0, 0.7, 0.1], [Math.PI / 2, 0, 0], 1, 0xffffff], [C(0.5, 0.26, 0.4), [0, 0.7, -0.9], [Math.PI / 2, 0, 0], 1, 0x8d949f], [new T.ConeGeometry(0.4, 1.1, 8), [0, 0.7, -1.6], [-Math.PI / 2, 0, 0], 1, 0xff7a1a], [new T.ConeGeometry(0.22, 0.7, 8), [0, 0.7, -1.45], [-Math.PI / 2, 0, 0], 1.2, 0xffe27a]],
+    huile: () => [[C(0.62, 0.62, 1.5), [0, 0.8, 0], [0.5, 0, 0], 1, 0x1c1a26], ...[-0.5, 0, 0.5].map((y) => [C(0.67, 0.67, 0.1), [0, 0.8 + y * 0.88, y * 0.48], [0.5, 0, 0], 1, 0xe5322d]), [C(1.25, 1.35, 0.08, 18), [0, 0.06, 0.8], Z, 1, 0x050308]],
+    colle: () => [[C(0.7, 0.5, 1), [0, 0.55, 0], Z, 1, 0xd9dee6], [S(0.66), [0, 1.05, 0], Z, [1, 0.6, 1], 0x5be02a], [S(0.26), [0.6, 0.72, 0.2], Z, [1, 2, 1], 0x5be02a], [S(0.22), [-0.5, 0.6, 0.4], Z, [1, 2.4, 1], 0x5be02a], [C(1.1, 1.2, 0.08, 16), [0.3, 0.06, 0.3], Z, 1, 0x3fb31a]],
+    roquette: () => [...[[0, 0], [0.46, 0], [-0.46, 0], [0.23, 0.42], [-0.23, 0.42]].flatMap(([x, y]) => [[C(0.21, 0.21, 1.7), [x, 0.55 + y, 0], [Math.PI / 2, 0, 0], 1, 0x4f6b3a], [new T.ConeGeometry(0.18, 0.5, 10), [x, 0.55 + y, 1.05], [Math.PI / 2, 0, 0], 1, 0xff2f4e]]), [B(1.5, 0.2, 0.5), [0, 0.24, 0], Z, 1, 0x2a2e33]],
+    tazer: () => [[S(0.5), [0, 0.8, 0], Z, 1, 0xfff36b], ...[0, 1, 2].map((i) => [new T.TorusGeometry(0.85, 0.07, 6, 20), [0, 0.8, 0], [i * 1.05, i * 0.8, 0], 1, 0x35e6ff]), ...[0, 1, 2, 3, 4, 5].map((i) => [new T.ConeGeometry(0.13, 0.9, 5), [Math.cos(i * 1.047) * 0.8, 0.8, Math.sin(i * 1.047) * 0.8], [Math.sin(i * 1.047) * 1.57, 0, -Math.cos(i * 1.047) * 1.57], 1, 0xffffff])],
+    geant: () => fleches(1), mini: () => fleches(-1),
+    rebond: () => [...Array.from({ length: 6 }, (_, i) => [new T.TorusGeometry(0.55, 0.09, 7, 18), [0, 0.2 + i * 0.22, 0], [Math.PI / 2 + 0.14, 0, 0], 1, 0xe8edf4]), [C(0.75, 0.75, 0.14), [0, 1.5, 0], Z, 1, 0xff5fa2], [C(0.75, 0.75, 0.14), [0, 0.08, 0], Z, 1, 0xff5fa2]],
+    vol: () => [[S(0.36), [0, 0.8, 0], Z, [1, 1, 2], 0xffffff], ...[1, -1].flatMap((x) => [0, 1, 2].map((i) => [B(1.1 - i * 0.22, 0.07, 0.3), [x * (0.75 - i * 0.05), 0.86 + i * 0.03, 0.28 - i * 0.3], [0, x * i * 0.22, x * 0.22], 1, i % 2 ? 0x8fd8ff : 0xffffff]))],
+  }[o]();
+  g.add(ombre(new T.Mesh(assembler(m), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 0.05 }))));
+  if (o === 'geant' || o === 'mini') { const v = voiture(0xb84dff, ''); v.scale.setScalar(o === 'geant' ? 0.5 : 0.24); if (o === 'mini') v.position.y = 0.3; g.add(v); }
+  return g;
 }
 export const missile = () => ({
   geo: assembler([

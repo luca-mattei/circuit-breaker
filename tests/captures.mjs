@@ -11,10 +11,10 @@ await Promise.all((vues.length ? vues : ['carriere:520:ordi', 'docks:620:ordi', 
   const p = await (await b.newContext(ou === 'tel' ? { ...devices['iPhone 13'], deviceScaleFactor: 2 } : { viewport: { width: 1200, height: 750 } })).newPage();
   p.on('pageerror', (e) => console.log(vue, 'ERREUR', e.message));
   p.on('console', (m) => m.type() === 'error' && console.log(vue, m.text().slice(0, 500)));
-  await p.goto(`http://localhost:${port}/largue/?photo=${id}&pas=${n}`);
+  await p.goto(`http://localhost:${port}/largue/?photo=${id}&pas=${n}&${vue.split(':')[3] ?? ''}`);
   await p.waitForFunction(() => document.title.startsWith('ok'), null, { timeout: 50000 });
   if (vue.endsWith('reglages')) await p.evaluate(() => document.getElementById('reglages').click());
-  await p.screenshot({ path: `${dossier}/n-${id}-${n}-${ou}.png` });
+  await p.screenshot({ path: `${dossier}/n-${id}-${n}-${ou}${(vue.split(':')[3] ?? '').replace(/\W/g, '')}.png` });
   console.log(vue, await p.title());
 }));
 await b.close(); srv.kill();
