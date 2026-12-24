@@ -1,0 +1,24 @@
+{
+  "name": "arcade",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "node serveur.mjs",
+    "dev": "vite build && node serveur.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "ioredis": "^6.2.0",
+    "ws": "^8.0.0"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "three": "0.188.0",
+    "vite": "^7.0.0"
+  }
+}
