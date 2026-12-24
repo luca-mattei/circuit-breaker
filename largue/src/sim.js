@@ -43,7 +43,7 @@ export function creerVoiture() {
     poche: [],
   };
 }
-export const CHAMPS = [...Object.keys(creerVoiture()), 'dir'];
+export const CHAMPS = [...Object.keys(creerVoiture()), 'dir', 'gaz', 'frein'];
 
 export function creerPartie(pisteId, graine = Math.floor(Math.random() * 1e9)) {
   const e = {
@@ -231,6 +231,14 @@ export function heurter(a, b) {
   return -vn;
 }
 
+/** Choc entre les deux voitures, sauf si l'une est géante, en l'air ou détruite. Rend sa force. */
+export const contact = (a, b) => (hors(a) || hors(b) || a.geant || b.geant || enLAir(a) || enLAir(b) ? 0 : heurter(a, b));
+/** Les deux voitures seules, chocs compris : la prédiction de l'invité. */
+export function rouler(piste, v, cmd) {
+  v.forEach((x, k) => avancer(piste, x, cmd[k]));
+  contact(v[0], v[1]);
+}
+
 /** Perte de contrôle : `duree` et axe final au hasard. */
 function perdre(e, v, duree) {
   if (v.toupie || hors(v) || v.abri) return false;
@@ -301,10 +309,8 @@ export function pas(e, cmd) {
       // Géante : elle passe dessus et aplatit.
       if (x.geant && !y.geant && !enLAir(y) && dist < 3.4 && hauteur < 3 && !y.plat && !y.abri) { y.plat = 2.2; e.sons.push('plat'); }
     }
-    if (!hors(a) && !hors(b) && !a.geant && !b.geant && !enLAir(a) && !enLAir(b)) {
-      const force = heurter(a, b);
-      if (force > 3) e.sons.push(force > 11 ? 'tole' : 'mur');
-    }
+    const force = contact(a, b);
+    if (force > 3) e.sons.push(force > 11 ? 'tole' : 'mur');
   }
   semer(e, p);
   e.bonus = e.bonus.filter((n) => {

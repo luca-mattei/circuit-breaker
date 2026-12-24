@@ -1,11 +1,11 @@
 import { construire, PISTES } from './pistes.js';
+import { Prediction } from './prediction.js';
 import { creerRendu } from './rendu.js';
 import { nouveauCode, rejoindre } from './reseau.js';
-import { avancer, BONUS, CHAMPS, creerPartie, DEFAUT, DT, ECART, MANCHES, pas, R, robot } from './sim.js';
+import { BONUS, CHAMPS, creerPartie, DEFAUT, DT, ECART, MANCHES, pas, R, robot } from './sim.js';
 import * as son from './son.js';
 
 const $ = (id) => document.getElementById(id);
-const RETARD = 0.1; // l'adversaire est affiché avec 100 ms de retard pour lisser le réseau
 const SILENCE = 2500; // ms sans nouvelle avant la pause
 const rendu = creerRendu($('toile'));
 
@@ -139,11 +139,11 @@ function instantane() {
   };
 }
 
-/* ---------- Invité : prédit sa voiture, lisse l'adversaire ---------- */
-let images = [], historique = new Map(), decalage = { x: 0, y: 0, z: 0, cap: 0 }, lotVu = 0, monId, accueilli = false, refus = 0;
+/* ---------- Invité : prédit les deux voitures entre deux états de l'hôte ---------- */
+let prediction = new Prediction(), lotVu = 0, monId, accueilli = false, refus = 0;
 const ouvrirV = (t) => Object.fromEntries(CHAMPS.map((c, i) => [c, t[i]]));
 function entrer(c) {
-  mode = 'invite'; moi = 1; code = c; accueilli = false; images = []; lotVu = 0;
+  mode = 'invite'; moi = 1; code = c; accueilli = false; prediction = new Prediction(); lotVu = 0;
   try { monId = sessionStorage.getItem('largue-id') || crypto.randomUUID(); sessionStorage.setItem('largue-id', monId); } catch { monId = String(Math.random()); }
   $('salonTitre').textContent = 'Connexion à la partie'; $('salonCode').textContent = c; $('partager').hidden = true; $('salonEtat').textContent = 'On cherche la partie, ça peut prendre quelques secondes…';
   montrer('salon');
@@ -164,38 +164,18 @@ function recevoirEtat(m) {
   if (!construireOk(m.p)) return;
   const v = m.v.map(ouvrirV);
   const neuve = !partie || partie.piste !== m.p || (partie.phase === 'fin' && m.ph !== 'fin');
-  if (neuve) { lancer({ piste: m.p, v: v.map((x) => ({ ...x })), bonus: [], flaques: [], roquettes: [], score: [0, 0] }); images = []; }
-  const nouvelleManche = partie.manche !== m.m;
-  images.push({ a: vuA / 1000, v: v[0], ro: m.ro });
-  if (nouvelleManche) images = images.slice(-1);
-  while (images.length > 30) images.shift();
-  Object.assign(partie, { phase: m.ph, t: m.t, score: m.s, gagnant: m.g, manche: m.m, bonus: m.b.map(([id, o, x, z, y]) => ({ id, o, x, z, y })), flaques: m.f.map(([id, o, x, z, y]) => ({ id, o, x, z, y })) });
-  for (const s of m.so) effet(s);
-  // Réconciliation : on repart de l'état de l'hôte et on rejoue nos commandes plus récentes.
-  const avant = partie.v[1], aff = { x: avant.x + decalage.x, y: avant.y + decalage.y, z: avant.z + decalage.z, cap: avant.cap + decalage.cap };
-  const r = v[1];
-  if (m.ph === 'course') for (let t = Math.max(m.a + 1, tic - 45); t <= tic; t++) avancer(m.p, r, historique.get(t) ?? { dir: 0 }, true);
-  partie.v[1] = r;
-  const d = { x: aff.x - r.x, y: aff.y - r.y, z: aff.z - r.z, cap: Math.atan2(Math.sin(aff.cap - r.cap), Math.cos(aff.cap - r.cap)) };
-  decalage = neuve || nouvelleManche || Math.hypot(d.x, d.z) > 9 ? { x: 0, y: 0, z: 0, cap: 0 } : d;
+  if (neuve) lancer({ piste: m.p, v, bonus: [], flaques: [], roquettes: [], score: [0, 0] });
+  const saut = neuve || partie.manche !== m.m, course = m.ph === 'course', avance = course ? Math.min(45, Math.max(0, tic - m.a)) * DT * 72 : 0;
+  Object.assign(partie, {
+    phase: m.ph, t: m.t, score: m.s, gagnant: m.g, manche: m.m,
+    bonus: m.b.map(([id, o, x, z, y]) => ({ id, o, x, z, y })), flaques: m.f.map(([id, o, x, z, y]) => ({ id, o, x, z, y })),
+    roquettes: m.ro.map(([id, x, z, y, cap]) => ({ id, x: x + Math.sin(cap) * avance, z: z + Math.cos(cap) * avance, y, cap })),
+  });
+  for (const x of m.so) effet(x);
+  prediction.recevoir(m.p, v, course, m.a, tic, saut);
+  partie.v = prediction.v;
 }
 const construireOk = (id) => PISTES.some((p) => p.id === id) && construire(id);
-function adversaire(maintenant) {
-  const t = maintenant - RETARD;
-  let i = images.length - 1;
-  while (i > 0 && images[i].a > t) i--;
-  const A = images[i], B = images[i + 1];
-  if (!A) return;
-  const k = B ? Math.min(1, Math.max(0, (t - A.a) / (B.a - A.a || 1))) : 0, C = B ?? A;
-  const v = { ...C.v };
-  for (const c of ['x', 'z', 'y']) v[c] = A.v[c] + (C.v[c] - A.v[c]) * k;
-  v.cap = A.v.cap + Math.atan2(Math.sin(C.v.cap - A.v.cap), Math.cos(C.v.cap - A.v.cap)) * k;
-  partie.v[0] = v;
-  partie.roquettes = A.ro.map(([id, x, z, y, cap]) => {
-    const f = C.ro.find((o) => o[0] === id) ?? [id, x, z, y, cap];
-    return { id, x: x + (f[1] - x) * k, z: z + (f[2] - z) * k, y, cap: f[4] };
-  });
-}
 
 /* ---------- Boucle ---------- */
 function effet(s) {
@@ -219,13 +199,7 @@ function boucle(ms) {
   if (mode === 'menu') { rendu.dessiner(demo, dt); return; }
   if (!partie) { rendu.dessiner(demo, dt); return; }
   let e = partie;
-  if (mode === 'invite') {
-    adversaire(performance.now() / 1000);
-    const f = Math.exp(-dt * 9);
-    for (const c in decalage) decalage[c] *= f;
-    const v = partie.v[1];
-    e = { ...partie, v: [partie.v[0], { ...v, x: v.x + decalage.x, y: v.y + decalage.y, z: v.z + decalage.z, cap: v.cap + decalage.cap }] };
-  }
+  if (mode === 'invite') { prediction.amortir(dt); e = { ...partie, v: prediction.vue() }; }
   rendu.dessiner(e, dt);
   son.regimes(e.v, moi, !silence && e.phase !== 'fin');
   tableau(silence);
@@ -236,7 +210,7 @@ function pasLocal() {
   tirsVus = tirs; changesVus = changes;
   const autre = mode === 'solo' ? robot(partie, 1, 0.94) : cmdInvite;
   pas(partie, [c, autre]);
-  partie.v[0].dir = c.dir; partie.v[1].dir = autre.dir;
+  [c, autre].forEach((x, k) => Object.assign(partie.v[k], { dir: x.dir, gaz: x.gaz ? 1 : 0, frein: x.frein ? 1 : 0 }));
   if (mode === 'hote') {
     cmdInvite.tir = cmdInvite.change = false;
     sonsAEnvoyer.push(...partie.sons);
@@ -255,8 +229,9 @@ function pasInvite(silence) {
   }
   if (!partie || silence) return;
   const c = commande();
-  historique.set(tic, c); historique.delete(tic - 120);
-  if (partie.phase === 'course') avancer(partie.piste, partie.v[1], c, true);
+  const course = partie.phase === 'course';
+  prediction.avancer(tic, c, course);
+  if (course) for (const q of partie.roquettes) { q.x += Math.sin(q.cap) * 72 * DT; q.z += Math.cos(q.cap) * 72 * DT; }
   partie.v[1].dir = c.dir;
   if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, a: c.gaz ? 1 : 0, f: c.frein ? 1 : 0, n: tirs, g: changes });
 }
@@ -347,7 +322,7 @@ $('revanche').onclick = () => { if (mode === 'solo') lancer(creerPartie(piste));
 
 const params = new URLSearchParams(location.search);
 images96 = rendu.vignettes();
-if (params.has('test')) { window.jeu = { pilote: false, mesure: () => rendu.mesure(), get partie() { return partie; }, get mode() { return mode; }, couper: () => lien.couper() }; rendu.leger(); }
+if (params.has('test')) { window.jeu = { pilote: false, mesure: () => rendu.mesure(), get partie() { return partie; }, get vue() { return mode === 'invite' ? prediction.vue() : partie.v; }, get mode() { return mode; }, couper: () => lien.couper() }; rendu.leger(); }
 choixPistes($('pistes')); choixPistes($('finPistes').querySelector('div'));
 // ?photo=docks&pas=600 : une seule image, après ce nombre de pas joués par deux pilotes automatiques.
 if (params.has('photo')) {

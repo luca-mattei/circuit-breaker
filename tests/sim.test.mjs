@@ -221,3 +221,45 @@ test('sans accélérateur, la voiture ne part pas et ralentit en roue libre', ()
   for (let s = 0; s < 40; s++) avancer('docks', v, { dir: 0 });
   assert.ok(lance > 15 && vit() < lance - 4 && vit() > 3, `${lance} puis ${vit()}`);
 });
+
+const { Prediction } = await import('../largue/src/prediction.js');
+/** Enfoncement des deux carrosseries, en mètres. */
+function imbrique(a, b) {
+  let m = 0;
+  for (const s of [1, -1]) for (const t of [1, -1]) m = Math.max(m, 2 - Math.hypot(b.x + Math.sin(b.cap) * 1.15 * t - a.x - Math.sin(a.cap) * 1.15 * s, b.z + Math.cos(b.cap) * 1.15 * t - a.z - Math.cos(a.cap) * 1.15 * s));
+  return m;
+}
+/** Deux pilotes qui se rentrent dedans sans arrêt. */
+const bagarreur = (e, k, s) => {
+  const r = robot(e, k, 1), v = e.v[k], o = e.v[1 - k], a = Math.atan2(o.x - v.x, o.z - v.z) - v.cap;
+  if (Math.hypot(o.x - v.x, o.z - v.z) < 9 && Math.floor(s / 90) % 3) r.dir = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2));
+  return { ...r, tir: false, change: false };
+};
+for (const trajet of [2, 5, 9])
+  test(`en ligne, ${Math.round(trajet * 16.7)} ms de trajet : les voitures ne se traversent jamais chez l’invité`, () => {
+    const e = creerPartie('docks', 2), p = new Prediction(), aller = [], retour = [];
+    let cmd = { dir: 0 }, vuTic = 0, recuA = 0, manche = -1, lot = 0, max = 0, chocs = 0, erreur = 0, n = 0, image = null, bond = 0;
+    for (let s = 1; s < 60 * 150; s++) {
+      e.prochain = 1e9; e.score = [0, 0];
+      while (aller[0]?.a <= s) { ({ cmd, tic: vuTic } = aller.shift()); recuA = s; }
+      const c0 = bagarreur(e, 0, s);
+      pas(e, [c0, cmd]);
+      Object.assign(e.v[0], { dir: c0.dir, gaz: 1, frein: c0.frein ? 1 : 0 });
+      chocs += e.sons.filter((x) => x === 'tole' || x === 'mur').length;
+      if (s % 3 === 0) retour.push({ a: s + trajet, v: structuredClone(e.v), ph: e.phase, m: e.manche, ack: vuTic + s - recuA, lot: ++lot });
+      const c1 = bagarreur(e, 1, s);
+      const course = p.v && image?.ph === 'course';
+      p.avancer(s, c1, course);
+      if (s % 3 === 0) aller.push({ a: s + trajet, cmd: c1, tic: s });
+      while (retour[0]?.a <= s) { image = retour.shift(); p.recevoir('docks', image.v, image.ph === 'course', image.ack, s, image.m !== manche); manche = image.m; }
+      p.amortir(DT);
+      if (!p.v || e.phase !== 'course' || image.ph !== 'course' || image.m !== e.manche || p.v.some((v) => v.chute || v.mort || v.abri)) { bond = 0; continue; }
+      const [a, b] = p.vue();
+      max = Math.max(max, imbrique(a, b)); n++;
+      if (!e.v[0].chute) erreur += Math.hypot(a.x - e.v[0].x, a.z - e.v[0].z);
+    }
+    void bond;
+    console.log(`trajet ${trajet} pas : ${chocs} chocs, enfoncement max ${max.toFixed(2)} m, adversaire à ${(erreur / n).toFixed(2)} m de sa vraie place`);
+    assert.ok(chocs > 15 && n > 1000);
+    assert.ok(max < 0.12, `enfoncement ${max}`);
+  });
