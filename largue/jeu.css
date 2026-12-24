@@ -1,0 +1,36 @@
+html, body { height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[hidden] { display: none !important; }
+#toile { position: fixed; inset: 0; width: 100%; height: 100%; }
+.ecran { position: fixed; inset: 0; overflow: auto; touch-action: pan-y; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; background: rgb(36 26 56 / .86); padding: max(28px, env(safe-area-inset-top)) max(22px, calc(50vw - 250px)) max(28px, env(safe-area-inset-bottom)); }
+.ecran > :first-child { margin-top: auto; } .ecran > :last-child { margin-bottom: auto; }
+.ecran button, .ecran input { min-height: 48px; padding: 0 18px; border: 2px solid var(--doux); background: none; border-radius: 0; }
+.ecran button { cursor: pointer; }
+.ecran .gros { background: var(--or); border-color: var(--or); color: var(--nuit); font: italic 800 26px/1 'Barlow Condensed', sans-serif; min-height: 60px; width: 100%; }
+fieldset { border: 0; padding: 0; width: 100%; } legend { color: var(--doux); margin-bottom: 6px; }
+fieldset div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ecran fieldset button { padding: 0 6px; }
+.ecran fieldset [aria-pressed=true] { background: var(--clair); border-color: var(--clair); color: var(--nuit); }
+#rejoindre { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; width: 100%; } #rejoindre label { grid-column: 1 / -1; color: var(--doux); }
+#code { width: 100%; text-transform: uppercase; letter-spacing: .25em; font-size: 24px; } #code::placeholder { color: #8f7fa5; }
+#solo { width: 100%; } .aide { color: var(--doux); font-size: 17px; }
+#salonCode { font: italic 800 clamp(84px, 27vw, 150px)/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: var(--or); user-select: text; -webkit-user-select: text; }
+#hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: grid; grid-template-columns: 58px minmax(0, 420px) 58px; justify-content: center; gap: 10px; pointer-events: none; }
+.score { font: italic 800 44px/54px 'Barlow Condensed', sans-serif; text-align: center; background: var(--rouge); transform: skewX(-10deg); color: #fff; } #s1 { background: var(--bleu); }
+.score.moi { box-shadow: 0 0 0 3px var(--clair); }
+.ecart { text-align: center; } .piste { height: 20px; margin-top: 5px; background: linear-gradient(90deg, var(--rouge) 0 8%, rgb(20 12 32 / .75) 8% 92%, var(--bleu) 92%); position: relative; }
+#curseur { position: absolute; top: -5px; bottom: -5px; left: 50%; width: 10px; margin-left: -5px; background: var(--clair); }
+#metres { display: inline-block; font-size: 18px; padding: 0 8px; margin-top: 4px; background: rgb(20 12 32 / .7); }
+#annonce { position: fixed; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; font: italic 800 clamp(48px, 13vw, 110px)/.95 'Barlow Condensed', sans-serif; text-shadow: 3px 3px 0 var(--nuit), -1px -1px 0 var(--nuit); padding: 0 16px; }
+#annonce.petit { font-size: 30px; }
+#touches button { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); width: 84px; height: 92px; border: 2px solid rgb(255 243 220 / .55); background: rgb(36 26 56 / .5); font-size: 28px; border-radius: 0; touch-action: none; }
+#touches button.appui { background: rgb(255 243 220 / .4); }
+#touches [data-t=gauche] { left: max(12px, env(safe-area-inset-left)); } #touches [data-t=droite] { left: calc(max(12px, env(safe-area-inset-left)) + 92px); }
+#touches [data-t=tir] { right: max(12px, env(safe-area-inset-right)); font: italic 800 22px/1 'Barlow Condensed', sans-serif; }
+#touches [data-t=tir].plein { background: var(--or); color: var(--nuit); border-color: var(--or); }
+#touches [data-t=frein] { right: max(12px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 100px); height: 56px; font-size: 19px; }
+#coin { position: fixed; z-index: 2; top: calc(max(10px, env(safe-area-inset-top)) + 66px); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 6px; }
+#coin button { min-width: 62px; min-height: 44px; border: 0; background: rgb(20 12 32 / .6); font-size: 17px; cursor: pointer; }
+@media (max-height: 480px) { h1 { font-size: 56px; } #touches button { height: 78px; } #annonce { top: 30%; } }
+#panneau { position: fixed; z-index: 3; left: max(12px, env(safe-area-inset-left)); right: max(92px, calc(env(safe-area-inset-right) + 80px)); top: calc(max(10px, env(safe-area-inset-top)) + 84px); max-width: 420px; max-height: 46vh; overflow: auto; touch-action: pan-y; padding: 12px; background: rgb(20 12 32 / .82); display: grid; gap: 8px; }
+#curseurs { display: grid; gap: 6px; } #curseurs label { display: grid; font-size: 17px; } #curseurs span { display: flex; justify-content: space-between; }
+#curseurs input { width: 100%; height: 30px; accent-color: var(--or); touch-action: pan-x; } #panneau button { min-height: 44px; border: 2px solid var(--doux); background: none; }

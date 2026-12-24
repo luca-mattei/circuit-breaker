@@ -1,0 +1,17 @@
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/800-italic.css';
+:root { --nuit: #241a38; --prune: #38294f; --clair: #fff3dc; --doux: #cbbbd9; --rouge: #ff5a2a; --bleu: #2f8cff; --or: #ffd23e; }
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--nuit); color: var(--clair); font: 600 19px/1.35 'Barlow Condensed', 'Arial Narrow', sans-serif; -webkit-text-size-adjust: 100%; }
+h1 { font: italic 800 clamp(64px, 19vw, 132px)/.85 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: -.02em; }
+button, input { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--or); outline-offset: 3px; }
+.accueil main { max-width: 760px; margin: 0 auto; padding: 12vh 20px 48px; }
+.chapo { color: var(--doux); font-size: 22px; margin: 18px 0 40px; }
+.jeux { list-style: none; padding: 0; }
+.jeux a { display: grid; gap: 4px; padding: 16px; background: var(--prune); text-decoration: none; color: var(--doux); }
+.jeux strong { font: italic 800 40px/1 'Barlow Condensed', sans-serif; color: var(--clair); margin-top: 10px; }
+.vignette { height: 150px; background: repeating-linear-gradient(105deg, #5a4a42 0 34px, #63534a 34px 68px); position: relative; overflow: hidden; }
+.vignette i { position: absolute; width: 66px; height: 30px; left: 62%; top: 34%; background: var(--rouge); transform: skewX(-18deg); }
+.vignette i + i { left: 12%; top: 58%; background: var(--bleu); }
