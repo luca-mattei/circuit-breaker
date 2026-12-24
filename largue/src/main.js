@@ -16,7 +16,7 @@ let phaseVue = '', bipVu = 0;
 /* ---------- Commandes ---------- */
 const appuis = new Set();
 let tirs = 0, changes = 0, changesVus = 0;
-const CLAVIER = { ArrowLeft: 'gauche', a: 'gauche', q: 'gauche', ArrowRight: 'droite', d: 'droite', ArrowDown: 'frein', s: 'frein', ' ': 'tir', Enter: 'tir', ArrowUp: 'change', Shift: 'change', e: 'change' };
+const CLAVIER = { ArrowLeft: 'gauche', a: 'gauche', q: 'gauche', ArrowRight: 'droite', d: 'droite', ArrowDown: 'frein', s: 'frein', ' ': 'tir', Enter: 'tir', ArrowUp: 'gaz', w: 'gaz', z: 'gaz', Shift: 'change', e: 'change' };
 const appuyer = (t) => { if (!appuis.has(t)) { if (t === 'tir') tirs++; if (t === 'change') changes++; } appuis.add(t); };
 addEventListener('keydown', (e) => {
   const t = CLAVIER[e.key] ?? CLAVIER[e.key.toLowerCase()];
@@ -30,6 +30,19 @@ for (const b of $('touches').querySelectorAll('button')) {
   const t = b.dataset.t, lacher = () => { appuis.delete(t); b.classList.remove('appui'); };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); appuyer(t); b.classList.add('appui'); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, lacher);
+  // Le pouce posé sur « gaz » peut glisser sur le bonus ou le frein sans lâcher.
+  if (t === 'gaz') {
+    let sur = null;
+    const quitter = () => { if (sur) { appuis.delete(sur.dataset.t); sur.classList.remove('appui'); sur = null; } };
+    b.addEventListener('pointermove', (e) => {
+      if (!appuis.has('gaz')) return;
+      const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('#touches button'), n = c && c !== b ? c : null;
+      if (n === sur) return;
+      quitter();
+      if (n) { sur = n; appuyer(n.dataset.t); n.classList.add('appui'); }
+    });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, quitter);
+  }
 }
 // Volant : le curseur suit le doigt, même s'il sort de la barre ; lâché, il revient au milieu.
 let volant = 0, doigt = null;
@@ -45,7 +58,7 @@ $('volant').addEventListener('pointerdown', (e) => { e.preventDefault(); doigt =
 $('volant').addEventListener('pointermove', (e) => { if (e.pointerId === doigt) tourner(e.clientX); });
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) $('volant').addEventListener(n, (e) => { if (e.pointerId === doigt) lacherVolant(); });
 // Le cap augmente vers la gauche de l'écran : gauche = +1.
-const commande = () => (window.jeu?.pilote ? { ...robot(partie, moi, 1), tir: false, change: false } : { dir: (appuis.has('gauche') ? 1 : 0) - (appuis.has('droite') ? 1 : 0) || Math.round(volant * 100) / 100 || 0, frein: appuis.has('frein') });
+const commande = () => (window.jeu?.pilote ? { ...robot(partie, moi, 1), tir: false, change: false } : { dir: (appuis.has('gauche') ? 1 : 0) - (appuis.has('droite') ? 1 : 0) || Math.round(volant * 100) / 100 || 0, gaz: appuis.has('gaz'), frein: appuis.has('frein') });
 
 /* ---------- Écrans ---------- */
 function montrer(ecran) {
@@ -107,7 +120,7 @@ function heberger() {
     if (m.k === 'c') {
       vuA = performance.now();
       if (m.t <= ticInvite) return;
-      cmdInvite = { dir: Number(m.d) || 0, frein: !!m.f };
+      cmdInvite = { dir: Number(m.d) || 0, gaz: !!m.a, frein: !!m.f };
       ticInvite = m.t; ticRecu = tic;
       if (m.n > tirsInvite) { cmdInvite.tir = true; tirsInvite = m.n; }
       if (m.g > changesInvite) { cmdInvite.change = true; changesInvite = m.g; }
@@ -132,10 +145,10 @@ const ouvrirV = (t) => Object.fromEntries(CHAMPS.map((c, i) => [c, t[i]]));
 function entrer(c) {
   mode = 'invite'; moi = 1; code = c; accueilli = false; images = []; lotVu = 0;
   try { monId = sessionStorage.getItem('largue-id') || crypto.randomUUID(); sessionStorage.setItem('largue-id', monId); } catch { monId = String(Math.random()); }
-  $('salonTitre').textContent = 'Connexion à la partie'; $('salonCode').textContent = c; $('partager').hidden = true; $('salonEtat').textContent = 'On cherche la partie…';
+  $('salonTitre').textContent = 'Connexion à la partie'; $('salonCode').textContent = c; $('partager').hidden = true; $('salonEtat').textContent = 'On cherche la partie, ça peut prendre quelques secondes…';
   montrer('salon');
   history.replaceState(null, '', `?room=${c}`);
-  refus = performance.now() + 9000;
+  refus = performance.now() + 20000;
   lien = rejoindre(c, (m) => {
     if (m.k === 'plein' && m.pour === monId) return menu('Cette partie est déjà complète.');
     if (m.k === 'bienvenue' && m.pour === monId) { accueilli = true; vuA = performance.now(); regler(m.r, false); }
@@ -234,7 +247,9 @@ function pasLocal() {
 function pasInvite(silence) {
   tic++;
   if (!accueilli || silence) {
-    if (tic % 30 === 0) lien.envoyer({ k: 'salut', id: monId, t: tic, n: tirs, g: changes });
+    // Sans réponse après trois saluts, on change de connexion jusqu'à trouver l'hôte.
+    if (tic % 90 === 89) lien.changer();
+    if (tic % 15 === 0) lien.envoyer({ k: 'salut', id: monId, t: tic, n: tirs, g: changes });
     if (!accueilli && performance.now() > refus) menu(`Aucune partie avec le code ${code}.`);
     if (!partie) return;
   }
@@ -243,7 +258,7 @@ function pasInvite(silence) {
   historique.set(tic, c); historique.delete(tic - 120);
   if (partie.phase === 'course') avancer(partie.piste, partie.v[1], c, true);
   partie.v[1].dir = c.dir;
-  if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, f: c.frein ? 1 : 0, n: tirs, g: changes });
+  if (tic % 3 === 0) lien.envoyer({ k: 'c', id: monId, t: tic, d: c.dir, a: c.gaz ? 1 : 0, f: c.frein ? 1 : 0, n: tirs, g: changes });
 }
 let pocheVue = '', images96;
 function image(o) { const i = new Image(44, 44); i.src = images96[o]; i.alt = BONUS[o].nom; return i; }

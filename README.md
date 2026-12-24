@@ -9,6 +9,6 @@ Des jeux à deux, avec un code de partie. Premier jeu : **Largué**, une course 
 
 `npm install`, `npm run dev`, puis http://localhost:3000. Tests : `npm test` (moteur), `node tests/deux.mjs` (deux navigateurs, Playwright requis), `node tests/captures.mjs dossier`.
 
-Sur Vercel, `REDIS_URL` (ou `KV_URL`) relie deux joueurs placés sur des instances différentes. Sans elle, ils ne se voient que s'ils tombent sur la même.
+Sur Vercel, `REDIS_URL` (ou `KV_URL`) relie deux joueurs placés sur des instances différentes. Sans elle, l'invité change de connexion jusqu'à tomber sur la même que l'hôte (trois essais au plus lors de la mesure).
 
 Ajouter un jeu : un dossier avec son `index.html`, une entrée dans `vite.config.js` et une ligne dans `index.html`.

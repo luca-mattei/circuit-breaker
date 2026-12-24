@@ -21,6 +21,8 @@ export function rejoindre(code, recevoir) {
     envoyer(d) { if (ws.readyState === 1 && ws.bufferedAmount < 20000) ws.send(JSON.stringify(d)); },
     ouvert: () => ws.readyState === 1,
     couper: () => ws.close(), // pour les tests de reconnexion
+    /** Repart tout de suite sur une autre connexion : sur Vercel, elle peut tomber sur l'instance de l'autre joueur. */
+    changer() { if (ws.readyState !== 1) return; ws.onclose = null; ws.onmessage = null; ws.close(); ouvrir(); },
     fermer() { ferme = true; clearTimeout(minuteur); ws.close(); },
   };
 }

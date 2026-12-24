@@ -105,7 +105,7 @@ try {
   await h.waitForTimeout(6500);
   await h.screenshot({ path: `${dossier}/docks-ordi.png` });
   const rien = await ouvrir({}, '/largue/?test&room=ZZZZ');
-  await rien.getByText('Aucune partie avec le code ZZZZ.').waitFor({ timeout: 20000 });
+  await rien.getByText('Aucune partie avec le code ZZZZ.').waitFor({ timeout: 45000 });
   }
   assert.deepEqual(erreurs, []);
   console.log('OK, aucune erreur de page');

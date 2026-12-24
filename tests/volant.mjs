@@ -20,6 +20,19 @@ try {
   await doigt('touchMove', v.x + v.width + 60); const fond = await lire();
   await doigt('touchMove', v.x + 10); const gauche = await lire();
   await p.screenshot({ path: `${process.argv[2] ?? '.'}/volant.png` });
+  // Second doigt : gaz maintenu, puis glissé sur le bonus sans lâcher.
+  const m = async (s) => { const q = await p.locator(s).boundingBox(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, id: 2 }; };
+  const deux = (type, pt) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: v.x + v.width / 2, y, id: 1 }, pt] });
+  // L'ordinateur est retenu à notre hauteur, sinon il gagne la manche pendant l'essai.
+  await p.evaluate(() => setInterval(() => { const e = window.jeu.partie; e.v[1].d = e.v[0].d; }, 4));
+  await p.waitForFunction(() => window.jeu.partie.phase === 'course' && !window.jeu.partie.v[0].chute);
+  await deux('touchStart', await m('[data-t=gaz]')); await p.waitForTimeout(400);
+  const avance = await p.evaluate(() => Math.hypot(window.jeu.partie.v[0].vx, window.jeu.partie.v[0].vz) > 1);
+  await p.evaluate(() => { window.jeu.partie.v[0].poche = [['mini', 1], ['turbo', 1]]; });
+  await deux('touchMove', await m('[data-t=tir]')); await p.waitForTimeout(300);
+  const bonus = await p.evaluate(() => [window.jeu.partie.v[0].poche.length, document.querySelector('[data-t=gaz]').classList.contains('appui')]);
+  console.log({ avance, bonus });
+  assert.ok(avance); assert.deepEqual(bonus, [1, true]);
   await doigt('touchEnd'); const lache = await lire();
   console.log({ peu, fond, gauche, lache });
   assert.ok(peu < 0 && peu > -0.9 && fond === -1 && gauche === 1 && lache === 0);

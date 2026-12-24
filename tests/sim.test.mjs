@@ -42,7 +42,7 @@ test('sans conduire, on tombe de la piste puis on revient dessus', () => {
   const e = creerPartie('docks', 1), v = e.v[0];
   let chutes = 0, avant = 0;
   for (let s = 0; s < 1200; s++) {
-    avancer('docks', v, { dir: 0, frein: false });
+    avancer('docks', v, { dir: 0, gaz: true });
     if (v.chute > avant) chutes++;
     avant = v.chute;
   }
@@ -94,7 +94,7 @@ test('une poussée latérale près du bord fait tomber', () => {
   assert.ok(e.v[0].chute > 0);
 });
 
-const rien = { dir: 0, frein: false };
+const rien = { dir: 0, gaz: true, frein: false };
 /** Deux voitures à l'arrêt côte à côte ou l'une derrière l'autre, en course, sans bonus semés. */
 function scene(piste = 'docks', devant = 12) {
   const e = creerPartie(piste, 3), p = construire(piste);
@@ -211,4 +211,13 @@ test('manche gagnée : tout s’arrête net', () => {
   for (let s = 0; s < 90; s++) pas(e, [{ dir: 1 }, { dir: -1 }]);
   assert.equal(e.phase, 'manche');
   assert.equal(JSON.stringify(e.v), fige);
+});
+test('sans accélérateur, la voiture ne part pas et ralentit en roue libre', () => {
+  const v = creerPartie('docks', 1).v[0], vit = () => Math.hypot(v.vx, v.vz);
+  for (let s = 0; s < 120; s++) avancer('docks', v, { dir: 0 });
+  assert.equal(vit(), 0);
+  for (let s = 0; s < 50; s++) avancer('docks', v, { dir: 0, gaz: true });
+  const lance = vit();
+  for (let s = 0; s < 40; s++) avancer('docks', v, { dir: 0 });
+  assert.ok(lance > 15 && vit() < lance - 4 && vit() > 3, `${lance} puis ${vit()}`);
 });

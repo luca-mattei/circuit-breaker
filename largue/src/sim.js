@@ -83,7 +83,7 @@ function revenir(p, v, elan) {
   Object.assign(v, creerVoiture(), garde, { x: q.x, z: q.z, y: q.y, vx: q.tx * elan, vz: q.tz * elan, cap: Math.atan2(q.tx, q.tz), abri: 1.3 });
 }
 
-/** Avance une voiture d'un pas. `c` : { dir: -1..1, frein: bool }. Rend 'mur' au choc contre un mur. */
+/** Avance une voiture d'un pas. `c` : { dir: -1..1, gaz: bool, frein: bool }. Rend 'mur' au choc contre un mur. */
 export function avancer(pisteId, v, c, actif = true) {
   const p = construire(pisteId);
   let bruit;
@@ -121,6 +121,7 @@ export function avancer(pisteId, v, c, actif = true) {
     const max = R.vitesse * (v.turbo ? 1.5 : 1) * (enLAir(v) ? 1.28 : 1) * (v.mini ? 1.06 : 1) * (v.plat ? 0.4 : 1) * (v.colle ? 0.35 : 1);
     if (!actif) av *= 0.95;
     else if (c.frein) av = Math.max(-9, av - FREIN * DT);
+    else if (!c.gaz && !v.turbo) av -= Math.sign(av) * Math.min(Math.abs(av), (4 + Math.abs(av) * 0.35) * DT); // roue libre
     else if (av < max) av = Math.min(max, av + R.acceleration * (v.turbo ? 2.6 : 1) * (1.25 - Math.max(av, 0) / max) * DT);
     else av += (max - av) * (v.colle || v.plat ? 5 : 2) * DT;
     if (actif) {
@@ -267,7 +268,7 @@ function semer(e, p) {
   e.bonus.push({ id: e.suivant++, o: OBJETS[Math.floor(hasard(e) * OBJETS.length) % OBJETS.length], x: q.x - q.tz * c, z: q.z + q.tx * c, y: q.y, i, c, age: 0 });
 }
 
-/** Un pas de partie. `cmd` : [{ dir, frein, tir, change }, …]. */
+/** Un pas de partie. `cmd` : [{ dir, gaz, frein, tir, change }, …]. */
 export function pas(e, cmd) {
   const p = construire(e.piste);
   e.sons = [];
@@ -370,5 +371,5 @@ export function robot(e, k, niveau = 0.9) {
   const angle = Math.atan2(autre.x - v.x, autre.z - v.z) - v.cap, vers = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
   const o = v.poche[0]?.[0];
   const bon = { turbo: droit, huile: ecart > 3, colle: ecart > 3, roquette: ecart < -4 && vers < 0.1, tazer: pres < 9, geant: ecart < 0 && pres < 14, mini: droit, rebond: droit, vol: droit }[o];
-  return { dir: borne(ec * 3, -1, 1), frein: vit > tient * niveau || (Math.abs(ec) > 1 && vit > 9) || (vit > R.vitesse * niveau * (v.turbo || enLAir(v) ? 1.6 : 1)), tir: !!bon && Math.sin(e.t * 5 + k) > 0.9, change: !bon && v.poche.length > 1 && Math.sin(e.t * 2 + k) > 0.995 };
+  return { dir: borne(ec * 3, -1, 1), gaz: true, frein: vit > tient * niveau || (Math.abs(ec) > 1 && vit > 9) || (vit > R.vitesse * niveau * (v.turbo || enLAir(v) ? 1.6 : 1)), tir: !!bon && Math.sin(e.t * 5 + k) > 0.9, change: !bon && v.poche.length > 1 && Math.sin(e.t * 2 + k) > 0.995 };
 }
