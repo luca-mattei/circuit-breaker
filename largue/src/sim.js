@@ -255,13 +255,13 @@ function utiliser(e, k) {
   if (o === 'roquette') e.roquettes.push({ id: e.suivant++, x: v.x + fx * 3, z: v.z + fz * 3, y: v.y, i: v.i, cap: v.cap, de: k, age: 0 });
   e.sons.push(o);
 }
-/** Bonus posés rarement, n'importe où devant le meneur ; un bonus raté a disparu au tour suivant. */
+/** Un seul bonus à la fois sur la piste, rarement, au hasard devant le meneur ; raté, il a disparu au tour suivant. */
 function semer(e, p) {
-  e.bonus = e.bonus.filter((b) => (b.age += DT) < 13);
+  e.bonus = e.bonus.filter((b) => (b.age += DT) < 10);
+  if (e.bonus.length) return;
   e.prochain -= DT;
   if (e.prochain > 0) return;
-  e.prochain = 3.5 + hasard(e) * 6;
-  if (e.bonus.length >= 3) return;
+  e.prochain = 5 + hasard(e) * 7;
   const tete = e.v[0].d > e.v[1].d ? e.v[0] : e.v[1];
   const i = (tete.i + Math.round((45 + hasard(e) * 130) / p.pas)) % p.N, q = p.pts[i], c = (hasard(e) * 2 - 1) * (p.demi - 1.6);
   e.bonus.push({ id: e.suivant++, o: OBJETS[Math.floor(hasard(e) * OBJETS.length) % OBJETS.length], x: q.x - q.tz * c, z: q.z + q.tx * c, y: q.y, i, c, age: 0 });
@@ -278,15 +278,13 @@ export function pas(e, cmd) {
     else { e.manche++; aligner(e, e.v[e.gagnant].i); e.gagnant = null; }
     return;
   }
-  if (e.phase === 'depart' || e.phase === 'fin') return;
+  if (e.phase !== 'course') return; // avant le départ et dès la manche gagnée, plus rien ne bouge
 
-  const course = e.phase === 'course';
   e.v.forEach((v, k) => {
-    const noir = v.noir, tazer = v.tazer, bruit = avancer(e.piste, v, cmd[k], course);
+    const noir = v.noir, tazer = v.tazer, bruit = avancer(e.piste, v, cmd[k]);
     if (bruit) e.sons.push(bruit);
     if (v.chute && v.noir && !noir) e.sons.push('explose'); // elle explose en tombant
     if (tazer && !v.tazer && !hors(v)) exploser(e, v); // personne de touché à temps : c'est pour soi
-    if (!course) return;
     if (cmd[k].change && v.poche.length > 1) { v.poche.push(v.poche.shift()); e.sons.push('change'); }
     if (cmd[k].tir) utiliser(e, k);
   });
@@ -307,11 +305,11 @@ export function pas(e, cmd) {
       if (force > 3) e.sons.push(force > 11 ? 'tole' : 'mur');
     }
   }
-  if (!course) return;
-
   semer(e, p);
   e.bonus = e.bonus.filter((n) => {
-    for (const v of e.v)
+    // Un seul preneur : le plus proche si les deux arrivent ensemble.
+    const loin = (v) => Math.hypot(v.x - n.x, v.z - n.z);
+    for (const v of [...e.v].sort((x, y) => loin(x) - loin(y)))
       if (!hors(v) && v.poche.length < EN_POCHE && Math.hypot(v.x - n.x, v.z - n.z) < (v.geant ? 3.4 : 2.3) && Math.abs(v.y - n.y) < 4.5) {
         const deja = v.poche.find((x) => x[0] === n.o);
         if (deja) deja[1] += BONUS[n.o].charges; else v.poche.push([n.o, BONUS[n.o].charges]);
@@ -350,6 +348,7 @@ export function pas(e, cmd) {
     e.score[e.gagnant]++;
     e.phase = 'manche';
     e.t = 0;
+    for (const v of e.v) v.vx = v.vz = v.vy = v.w = 0; // arrêt net
     e.sons.push('manche');
   }
 }

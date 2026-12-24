@@ -114,11 +114,11 @@ test('bonus : rares, au hasard, disparus au tour suivant, jamais déclenchés to
     if (e.phase === 'manche') e.score = [0, 0];
     pas(e, [{ ...robot(e, 0, 0.9), tir: false }, { ...robot(e, 1, 0.9), tir: false }]);
     max = Math.max(max, e.bonus.length);
-    for (const b of e.bonus) { vus.set(b.id, b); assert.ok(b.age < 13.1); }
+    for (const b of e.bonus) { vus.set(b.id, b); assert.ok(b.age < 10.1); }
     assert.ok(e.v.every((v) => !v.turbo && !v.vol && v.poche.length === 3));
   }
   const l = [...vus.values()];
-  assert.ok(max <= 3 && l.length > 8 && l.length < 45, `${l.length} bonus en 2 min`);
+  assert.ok(max === 1 && l.length > 3 && l.length < 15, `${l.length} bonus en 2 min`);
   assert.ok(new Set(l.map((b) => b.i)).size > l.length * 0.8);
 });
 test('huile : 1 à 2 s de tête-à-queue, arrêt, axe au hasard', () => {
@@ -164,7 +164,7 @@ test('rebond et vol : aucun contact, plus vite ; le vol passe au-dessus du vide'
     const e = scene('glacier', 1); donner(e.v[0], o);
     pas(e, [tirer, rien]);
     let max = 0;
-    for (let s = 0; s < 150; s++) { pas(e, [robot(e, 0, 1.4), arret]); e.phase = 'course'; e.score = [0, 0]; max = Math.max(max, Math.hypot(e.v[0].vx, e.v[0].vz)); assert.ok(!e.v[1].sonne); }
+    for (let s = 0; s < 150; s++) { e.v[1].d = e.v[0].d; pas(e, [robot(e, 0, 1.4), arret]); max = Math.max(max, Math.hypot(e.v[0].vx, e.v[0].vz)); assert.ok(!e.v[1].sonne); }
     assert.ok(max > 39, `${o} ${max}`);
   }
   const v = Object.assign(creerPartie('docks', 1).v[0], { vol: 3 });
@@ -197,4 +197,18 @@ test('exploser ou tomber coûte presque toujours la manche', () => {
   }
   console.log(`manche perdue ${perdues} fois sur ${total} après une explosion, écart ${ECART} m`);
   assert.ok(perdues / total > 0.8);
+});
+test('un bonus n’est pris que par un joueur, le plus proche', () => {
+  const e = scene('docks', 1), n = e.v[1];
+  e.bonus = [{ id: 1, o: 'vol', x: n.x, z: n.z, y: n.y, i: n.i, c: 0, age: 0 }];
+  pas(e, [rien, rien]);
+  assert.deepEqual([e.v[0].poche.length, e.v[1].poche.length, e.bonus.length], [0, 1, 0]);
+});
+test('manche gagnée : tout s’arrête net', () => {
+  const e = creerPartie('carriere', 4);
+  for (let s = 0; e.phase !== 'manche' && s < 9000; s++) pas(e, [robot(e, 0, 1), arret]);
+  const fige = JSON.stringify(e.v);
+  for (let s = 0; s < 90; s++) pas(e, [{ dir: 1 }, { dir: -1 }]);
+  assert.equal(e.phase, 'manche');
+  assert.equal(JSON.stringify(e.v), fige);
 });

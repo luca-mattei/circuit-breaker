@@ -19,8 +19,7 @@
 </div>
 <p id="annonce" aria-live="polite"></p>
 <div id="touches" hidden>
-  <button data-t="gauche" aria-label="Tourner à gauche">◀</button>
-  <button data-t="droite" aria-label="Tourner à droite">▶</button>
+  <div id="volant" role="slider" aria-label="Direction" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i id="pouce"></i></div>
   <button data-t="frein" aria-label="Freiner">frein</button>
   <button data-t="tir" aria-label="Utiliser le bonus"><span id="bonus">–</span></button>
   <button data-t="change" id="change" aria-label="Changer de bonus" hidden></button>
@@ -35,7 +34,7 @@
   <button id="creer" class="gros">Créer une partie à deux</button>
   <form id="rejoindre"><label for="code">Code reçu</label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button>Rejoindre</button></form>
   <button id="solo">S'entraîner contre l'ordinateur</button>
-  <p class="aide">Les gaz sont automatiques. Aucun bonus ne part tout seul : tu le déclenches. Clavier : flèches gauche et droite, bas pour freiner, espace pour le bonus, haut pour en changer.</p>
+  <p class="aide">Les gaz sont automatiques. Au doigt : glisse le curseur pour tourner, lâche pour aller tout droit. Aucun bonus ne part tout seul : tu le déclenches. Clavier : flèches gauche et droite, bas pour freiner, espace pour le bonus, haut pour en changer.</p>
   <a href="../">Tous les jeux</a>
 </section>
 <section id="salon" class="ecran" hidden>

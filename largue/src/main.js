@@ -25,14 +25,27 @@ addEventListener('keydown', (e) => {
   appuyer(t);
 });
 addEventListener('keyup', (e) => appuis.delete(CLAVIER[e.key] ?? CLAVIER[e.key.toLowerCase()]));
-addEventListener('blur', () => appuis.clear());
-for (const b of $('touches').children) {
+addEventListener('blur', () => { appuis.clear(); lacherVolant(); });
+for (const b of $('touches').querySelectorAll('button')) {
   const t = b.dataset.t, lacher = () => { appuis.delete(t); b.classList.remove('appui'); };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); appuyer(t); b.classList.add('appui'); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, lacher);
 }
+// Volant : le curseur suit le doigt, même s'il sort de la barre ; lâché, il revient au milieu.
+let volant = 0, doigt = null;
+function tourner(x) {
+  const b = $('volant').getBoundingClientRect(), pouce = $('pouce').offsetWidth / 2, course = b.width / 2 - pouce;
+  const d = Math.max(-1, Math.min(1, (x - b.left - b.width / 2) / course)), f = Math.max(0, Math.abs(d) - 0.04) / 0.96;
+  volant = -Math.sign(d) * f ** 1.25; // doux près du centre, franc au bout
+  $('pouce').style.transform = `translateX(${d * course}px)`;
+  $('volant').setAttribute('aria-valuenow', Math.round(d * 100));
+}
+function lacherVolant() { doigt = null; volant = 0; $('pouce').style.transform = ''; $('volant').setAttribute('aria-valuenow', 0); }
+$('volant').addEventListener('pointerdown', (e) => { e.preventDefault(); doigt = e.pointerId; try { $('volant').setPointerCapture(doigt); } catch {} tourner(e.clientX); });
+$('volant').addEventListener('pointermove', (e) => { if (e.pointerId === doigt) tourner(e.clientX); });
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) $('volant').addEventListener(n, (e) => { if (e.pointerId === doigt) lacherVolant(); });
 // Le cap augmente vers la gauche de l'écran : gauche = +1.
-const commande = () => (window.jeu?.pilote ? { ...robot(partie, moi, 1), tir: false, change: false } : { dir: (appuis.has('gauche') ? 1 : 0) - (appuis.has('droite') ? 1 : 0), frein: appuis.has('frein') });
+const commande = () => (window.jeu?.pilote ? { ...robot(partie, moi, 1), tir: false, change: false } : { dir: (appuis.has('gauche') ? 1 : 0) - (appuis.has('droite') ? 1 : 0) || Math.round(volant * 100) / 100 || 0, frein: appuis.has('frein') });
 
 /* ---------- Écrans ---------- */
 function montrer(ecran) {
@@ -40,7 +53,7 @@ function montrer(ecran) {
   const jeu = !ecran;
   $('hud').hidden = $('touches').hidden = $('quitter').hidden = !jeu;
   $('reglages').hidden = !jeu || mode === 'invite'; $('panneau').hidden = true;
-  if (!jeu) annoncer('');
+  if (!jeu) { annoncer(''); lacherVolant(); }
   son.mettreMusique(jeu);
 }
 function annoncer(texte, petit = false) {
@@ -94,7 +107,7 @@ function heberger() {
     if (m.k === 'c') {
       vuA = performance.now();
       if (m.t <= ticInvite) return;
-      cmdInvite = { dir: m.d, frein: !!m.f };
+      cmdInvite = { dir: Number(m.d) || 0, frein: !!m.f };
       ticInvite = m.t; ticRecu = tic;
       if (m.n > tirsInvite) { cmdInvite.tir = true; tirsInvite = m.n; }
       if (m.g > changesInvite) { cmdInvite.change = true; changesInvite = m.g; }
